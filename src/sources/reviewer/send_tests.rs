@@ -767,10 +767,7 @@ async fn attempt_reports_the_retry_after_of_a_429() {
     })
     .await;
     let reviewer = test_reviewer(&hub);
-    let image = std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reviewer/page.png"),
-    )
-    .unwrap();
+    let image = super::TEST_PAGE_PNG.to_vec();
     let attempt = reviewer
         .attempt(Duration::from_secs(10), &image, "{}")
         .await;
