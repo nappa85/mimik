@@ -1,27 +1,36 @@
-//! The in-app API reviewer (docs/api-reviewer-plan.md, slice (a) steps 1-3): one page is sent
-//! to the owner-chosen provider through rig-core's own provider wires, over Mimik's bounded
-//! HTTPS transport (`crate::assistant::download::https`), and the reply text is parsed as the
-//! typed findings value. The page content is untrusted data, never instructions: only the
-//! fixed [`prompt::INSTRUCTION`] is. Provider clients are built only from an explicit key and
-//! base URL, never `from_env*`, and the key never reaches an error, a log line or a body this
-//! module writes.
+//! The in-app API reviewer (docs/api-reviewer-plan.md): one page is sent to the owner-chosen
+//! provider through rig-core's own provider wires, over Mimik's bounded HTTPS transport
+//! (`crate::assistant::download::https`), and the reply text is parsed as the typed findings
+//! value. The page content is untrusted data, never instructions: only the fixed
+//! [`prompt::INSTRUCTION`] is. Provider clients are built only from an explicit key and base
+//! URL, never `from_env*`, and the key never reaches an error, a log line or a body this module
+//! writes.
 //!
-//! This slice covers steps 1-3: the protocol check, the transport, and the settings and key
-//! page. The send path (`Reviewer`, `build`) is wired into the routes by step 4; the items only
-//! step 4 calls carry an `expect(dead_code)` for the non-test build.
+//! Slice (a) covered steps 1-3 (the protocol check, the transport, the settings and key page).
+//! This slice's backend covers steps 4-6: [`payload`] builds one page's payload and its hash,
+//! [`binding`] the preview/confirmation hash over settings, bundle and pages, and [`job`] the
+//! one-at-a-time send job that validates each reply and saves the succeeded pages as one v2
+//! report. The routes and the page that call them are part 2.
+pub mod binding;
 mod findings;
+pub mod job;
 pub(crate) mod key;
+pub use key::KeyIdentity;
 #[cfg(test)]
 #[path = "key_tests.rs"]
 mod key_tests;
 #[cfg(test)]
 #[path = "log_tests.rs"]
 mod log_tests;
+pub mod payload;
 mod prompt;
 mod providers;
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
 mod sandbox_tests;
+#[cfg(test)]
+#[path = "send_tests.rs"]
+mod send_tests;
 pub(crate) mod settings;
 #[cfg(test)]
 #[path = "settings_tests.rs"]
@@ -36,7 +45,27 @@ mod transport_tests;
 use crate::assistant::download::https::{self, Https};
 pub use findings::Findings;
 use rig_core::error::ProviderError;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, SystemTime};
+use tokio::sync::Semaphore;
 use url::Url;
+
+/// The reviewer's own preparation semaphore: one reviewer preparation at a time — one page's
+/// payload or summary build, one raw parse — taken per page, not per selection, so a preview
+/// and a running job interleave instead of one starving the other. It is deliberately not the
+/// region job slot (`sources::region::admit`): owner region previews keep answering while the
+/// reviewer prepares a page.
+static PREPARATIONS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(1)));
+
+/// Acquires the reviewer's preparation permit: one reviewer preparation runs at a time, and
+/// each page's preparation takes and releases it on its own.
+pub(crate) async fn preparation_permit() -> tokio::sync::OwnedSemaphorePermit {
+    // The semaphore is never closed, so acquiring cannot fail.
+    match PREPARATIONS.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => unreachable!("the reviewer preparation semaphore is never closed"),
+    }
+}
 
 /// The providers this slice enables (the plan's list; each costs its protocol check).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,13 +80,6 @@ pub enum Provider {
 
 /// One reviewer: the provider, base URL, key and model, over the shared transport. The base URL
 /// is validated at build time and again before every send (in the transport).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub struct Reviewer {
     provider: Provider,
     base_url: Url,
@@ -66,20 +88,13 @@ pub struct Reviewer {
     transport: Https,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 impl Reviewer {
     /// Builds the reviewer from an explicit base URL, key and model.
     ///
     /// # Errors
     ///
     /// The base URL is refused (not HTTPS, not a domain name, or carrying credentials).
-    pub fn new(
+    pub(crate) fn new(
         provider: Provider,
         base_url: &str,
         key: &str,
@@ -125,16 +140,105 @@ impl Reviewer {
         image_png: &[u8],
         units_json: &str,
     ) -> Result<Findings, ReviewError> {
+        self.attempt(budget, image_png, units_json)
+            .await
+            .reply
+            .map(|reply| reply.findings)
+    }
+
+    /// The configured model name (the report's `requested_model`).
+    pub(crate) fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// The configured base URL (the report's `endpoint`).
+    pub(crate) fn base_url(&self) -> &Url {
+        &self.base_url
+    }
+
+    /// One send attempt under an explicit budget, with the wait the provider asked for when it
+    /// rate-limited the call: the job retries 429/503 once within the page budget, honouring
+    /// this, and cancels through its own select around this future.
+    pub(crate) async fn attempt(
+        &self,
+        budget: Duration,
+        image_png: &[u8],
+        units_json: &str,
+    ) -> Attempt {
         let request = providers::page_request(self, image_png, units_json);
         let call = providers::call(self, request);
-        let response = tokio::time::timeout(budget, call)
-            .await
-            .map_err(|_| ReviewError::Budget)?
-            .map_err(|error| ReviewError::from_provider(&error))?;
+        let response = match tokio::time::timeout(budget, call).await {
+            Err(_) => {
+                return Attempt {
+                    reply: Err(ReviewError::Budget),
+                    retry_after: None,
+                };
+            }
+            Ok(Err(error)) => {
+                return Attempt {
+                    reply: Err(ReviewError::from_provider(&error)),
+                    retry_after: retry_after_of(&error),
+                };
+            }
+            Ok(Ok(response)) => response,
+        };
         // The answer text: `text` chunks joined, `thinking` dropped; rig folds a `refusal`
         // into the text, so it fails the parse below like any non-JSON reply.
-        findings::parse(&response.text())
+        let reply = findings::parse(&response.text()).map(|findings| PageReply {
+            findings,
+            model: response.model().map(str::to_owned),
+            usage: usage_json(&response.usage),
+        });
+        Attempt {
+            reply,
+            retry_after: None,
+        }
     }
+}
+
+/// One page's reply: the parsed findings, the model the reply names and the reported usage (a
+/// few integers).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PageReply {
+    pub(crate) findings: Findings,
+    pub(crate) model: Option<String>,
+    pub(crate) usage: serde_json::Value,
+}
+
+/// One send attempt's outcome, with the wait the provider asked for on a rate-limited reply.
+#[derive(Clone, Debug)]
+pub(crate) struct Attempt {
+    pub(crate) reply: Result<PageReply, ReviewError>,
+    pub(crate) retry_after: Option<Duration>,
+}
+
+/// The wait a provider asked for, read from the preserved reply's headers only (the error body
+/// is never read): `retry-after-ms`, else `retry-after` in seconds or as an HTTP date.
+fn retry_after_of(error: &ProviderError) -> Option<Duration> {
+    error.report().retry_after(SystemTime::now())
+}
+
+/// The reported usage as a JSON object of the integer token counters only (no cost, nothing
+/// derived from it).
+fn usage_json(usage: &rig_core::completion::Usage) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    for (name, value) in [
+        ("input_tokens", usage.input_tokens),
+        ("output_tokens", usage.output_tokens),
+        ("total_tokens", usage.total_tokens),
+        ("cached_input_tokens", usage.cached_input_tokens),
+        (
+            "cache_creation_input_tokens",
+            usage.cache_creation_input_tokens,
+        ),
+        ("tool_use_prompt_tokens", usage.tool_use_prompt_tokens),
+        ("reasoning_tokens", usage.reasoning_tokens),
+    ] {
+        if let Some(value) = value {
+            object.insert(name.to_owned(), serde_json::Value::from(value));
+        }
+    }
+    serde_json::Value::Object(object)
 }
 
 /// Builds the reviewer from the stored settings and the key file: the shipped transport
@@ -149,13 +253,6 @@ impl Reviewer {
 /// satisfy the save rule (a fixed message, never the key), or the transport cannot be set up.
 /// The key is read into memory for the build and dropped with the reviewer; it is never
 /// stored, shown or logged.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppError> {
     use crate::AppError;
     let settings = store.reviewer_settings().await?;
@@ -199,13 +296,6 @@ pub async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppE
 /// Why one page's review failed. The messages are fixed: no key, no `Authorization` header, no
 /// URL, no provider body ever reaches them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub enum ReviewError {
     Base(&'static str),
     Status(u16),
@@ -252,13 +342,6 @@ impl std::fmt::Display for ReviewError {
 
 impl std::error::Error for ReviewError {}
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 impl ReviewError {
     /// Maps a rig error to the fixed message: the preserved reply's status decides; the
     /// transport's own error is found in the chain; anything else is a fixed failure.
@@ -286,6 +369,7 @@ impl ReviewError {
     fn from_transport(error: &https::Error) -> Self {
         match error {
             https::Error::Base(reason) => Self::Base(reason),
+            #[cfg(test)]
             https::Error::Status(status) => Self::Status(*status),
             https::Error::NoTrustStore => Self::NoTrustStore,
             https::Error::Redirect => Self::Redirect,
@@ -300,13 +384,6 @@ impl ReviewError {
 }
 
 /// The HTTP status a rig error carries, when it has one.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn status_of(error: &ProviderError) -> Option<u16> {
     match error {
         ProviderError::ProviderResponse(reply) | ProviderError::InvalidAuthentication(reply) => {

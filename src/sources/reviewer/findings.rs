@@ -12,13 +12,6 @@ use serde_json::json;
 /// The findings of one reviewed page.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "returned by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub struct Findings {
     pub summary: String,
     pub needs_visual_review: bool,
@@ -28,13 +21,6 @@ pub struct Findings {
 /// One finding: an existing block id or null for a missing region.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "a field of the send path of docs/api-reviewer-plan.md step 4's Findings"
-    )
-)]
 pub struct Issue {
     pub block_id: Option<String>,
     pub kind: String,
@@ -45,25 +31,11 @@ pub struct Issue {
 /// The schema every provider's request carries as its structured output. rig sanitizes it for
 /// strict mode on the wire (all properties required, `additionalProperties: false` injected,
 /// `$ref` siblings stripped), so it is written the way the sanitizer leaves it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub(crate) fn schema() -> Schema {
     Schema::try_from(schema_value()).expect("the findings schema is a valid JSON schema")
 }
 
 /// The schema as it is declared, before rig's sanitizer touches it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4 (through `schema`)"
-    )
-)]
 pub(crate) fn schema_value() -> serde_json::Value {
     json!({
         "title": "Findings",
@@ -101,13 +73,6 @@ pub(crate) fn schema_value() -> serde_json::Value {
 /// # Errors
 ///
 /// The reply is not the findings JSON.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub(crate) fn parse(text: &str) -> Result<Findings, ReviewError> {
     serde_json::from_str(text).map_err(|_| ReviewError::InvalidReply)
 }

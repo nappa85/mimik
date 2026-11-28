@@ -51,7 +51,7 @@ pub(crate) mod materials;
 mod private_dir;
 pub(crate) mod region;
 pub(crate) mod review;
-pub(crate) mod reviewer;
+pub mod reviewer;
 pub(crate) mod search;
 pub(crate) mod shapes;
 pub(crate) mod split_areas;

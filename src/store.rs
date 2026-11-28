@@ -7,10 +7,10 @@ use std::{
 };
 
 /// Current database schema version; migration `N` sets `PRAGMA user_version=N`.
-pub const SCHEMA_VERSION: i64 = 41;
+pub const SCHEMA_VERSION: i64 = 42;
 
 /// Contiguous migrations in application order: index `N-1` holds migration `N`.
-const MIGRATIONS: [&str; 41] = [
+const MIGRATIONS: [&str; 42] = [
     include_str!("../migrations/001_characters.sql"),
     include_str!("../migrations/002_mork_borg.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -52,6 +52,7 @@ const MIGRATIONS: [&str; 41] = [
     include_str!("../migrations/039_master_view.sql"),
     include_str!("../migrations/040_home_sheet_times.sql"),
     include_str!("../migrations/041_reviewer_settings.sql"),
+    include_str!("../migrations/042_source_review_jobs.sql"),
 ];
 
 #[derive(Clone)]
@@ -65,6 +66,13 @@ pub struct Store(
     /// The data folder's `secrets/` directory (the reviewer's key file; the API reviewer plan
     /// step 3), beside the PDF store's `sources/` directory.
     pub(crate) Arc<crate::sources::reviewer::key::Secrets>,
+    /// Test hook holder: the reviewer's payload preparation can be held at its start (armed per
+    /// store through [`Store::arm_prepare_hold`], so parallel tests cannot consume each other's
+    /// hold). Test builds only: the field, `Store::take_prepare_hold` and its call site in
+    /// `payload::off_lock` are all `#[cfg(test)]`, so a non-test build carries neither the field
+    /// nor the call.
+    #[cfg(test)]
+    pub(crate) Arc<Mutex<Option<crate::sources::reviewer::payload::PrepareHold>>>,
 );
 
 /// Called after every committed sheet save that wrote change notes: the sheet, the new
@@ -220,12 +228,32 @@ impl Store {
             crate::hub::Hub::default(),
             Arc::default(),
             Arc::new(secrets),
+            #[cfg(test)]
+            Arc::new(Mutex::new(None)),
         ))
     }
 
     /// The data folder's `secrets/` directory (the reviewer's key file).
     pub(crate) fn secrets(&self) -> &Arc<crate::sources::reviewer::key::Secrets> {
         &self.6
+    }
+
+    /// Arms the payload-preparation hold on this store (test only): the next preparation run
+    /// on this store signals `hold.entered` at its start and then waits for `hold.release`.
+    #[cfg(test)]
+    pub(crate) fn arm_prepare_hold(&self, hold: crate::sources::reviewer::payload::PrepareHold) {
+        if let Ok(mut guard) = self.7.lock() {
+            *guard = Some(hold);
+        }
+    }
+
+    /// Takes the armed preparation hold, if any: the next preparation on this store holds once.
+    /// Test builds only — the field it reads exists only under `cfg(test)`.
+    #[cfg(test)]
+    pub(crate) fn take_prepare_hold(
+        &self,
+    ) -> Option<crate::sources::reviewer::payload::PrepareHold> {
+        self.7.lock().ok()?.take()
     }
 
     /// A receiver of the hints published from now on (the Master view's invalidations).

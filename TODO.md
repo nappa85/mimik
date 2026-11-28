@@ -21,8 +21,11 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   Level 3's return is its own later step (plan, "Level 3 behind an owner opt-in").
 
 - **In-app API reviewer** (`docs/api-reviewer-plan.md`, reviewed: Opus, approve with changes,
-  applied; owner decisions 2026-11-26). Next: slice (a), the protocol check, transport and
-  settings, implemented by Vibe through `external-agents` (v0.1.5).
+  applied; owner decisions 2026-11-26). Slice (a) (protocol check, transport, settings and
+  key) is merged; slice (b) part 1 (the send-path backend: payload, binding hash, job,
+  report; `src/sources/reviewer/{payload,binding,job}.rs`, migration 042) is done. Next:
+  part 2, the routes and the preview/send/progress/cancel/save page on the source in
+  `/admin/materials` (ownership and CSRF included).
 
 - **Real ruleset material for the prompt tests (owner, 2026-10-29):** MÖRK BORG IT PDF pages
   22–39 extracted with Marker and forced OCR (`docs/results.md`, extractor screen), bundle

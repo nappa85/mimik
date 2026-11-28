@@ -1,7 +1,7 @@
 //! The key file (docs/api-reviewer-plan.md step 3): the `secrets/` folder's and the file's
 //! modes, the atomic write, replace and delete, the bounded read and the in-memory identity.
 //! The key is a dummy; no environment key is read.
-use super::key::{self, DIRECTORY, KEY_FILE, KEY_MAX_BYTES};
+use super::key::{DIRECTORY, KEY_FILE, KEY_MAX_BYTES};
 use crate::Store;
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::PermissionsExt;
@@ -57,7 +57,7 @@ fn the_secrets_folder_is_0700_and_the_key_file_0600_with_no_temp_left() {
 fn replace_changes_the_file_and_delete_removes_it() {
     let (dir, store) = store();
     let first = store.secrets().write(KEY.as_bytes()).unwrap();
-    let first_identity = key::key_identity(&store).unwrap().expect("the key is set");
+    let first_identity = store.secrets().identity().unwrap().expect("the key is set");
     assert_eq!(
         first_identity.digest,
         *Sha256::digest(KEY.as_bytes()).as_slice()
@@ -73,7 +73,7 @@ fn replace_changes_the_file_and_delete_removes_it() {
     let second = store.secrets().write(OTHER.as_bytes()).unwrap();
     assert_eq!(std::fs::read(key_path(&dir)).unwrap(), OTHER.as_bytes());
     assert_eq!(store.secrets().status().unwrap(), Some(second));
-    let second_identity = key::key_identity(&store).unwrap().unwrap();
+    let second_identity = store.secrets().identity().unwrap().unwrap();
     assert_eq!(
         second_identity.digest,
         *Sha256::digest(OTHER.as_bytes()).as_slice()
@@ -87,7 +87,7 @@ fn replace_changes_the_file_and_delete_removes_it() {
     assert!(!key_path(&dir).exists());
     assert_eq!(store.secrets().status().unwrap(), None);
     assert_eq!(store.secrets().read().unwrap(), None);
-    assert_eq!(key::key_identity(&store).unwrap(), None);
+    assert_eq!(store.secrets().identity().unwrap(), None);
     assert!(
         !store.secrets().delete().unwrap(),
         "deleting again reports not set"
@@ -198,7 +198,7 @@ fn a_key_file_that_is_not_private_is_refused() {
     std::fs::set_permissions(key_path(&dir), std::fs::Permissions::from_mode(0o640)).unwrap();
     assert!(store.secrets().status().is_err());
     assert!(store.secrets().read().is_err());
-    assert!(key::key_identity(&store).is_err());
+    assert!(store.secrets().identity().is_err());
     // A link in place of the file is refused too.
     std::fs::set_permissions(key_path(&dir), std::fs::Permissions::from_mode(0o600)).unwrap();
     let link = dir.path().join(DIRECTORY).join("link");
@@ -212,7 +212,7 @@ fn a_key_file_that_is_not_private_is_refused() {
     std::fs::write(key_path(&dir), "k".repeat(KEY_MAX_BYTES + 1)).unwrap();
     std::fs::set_permissions(key_path(&dir), std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(store.secrets().read().is_err());
-    assert!(key::key_identity(&store).is_err());
+    assert!(store.secrets().identity().is_err());
 }
 
 /// The read rule has no trimming at read time: the stored bytes themselves must satisfy the
