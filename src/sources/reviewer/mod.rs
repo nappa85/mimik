@@ -10,20 +10,19 @@
 //! This slice's backend covers steps 4-6: [`payload`] builds one page's payload and its hash,
 //! [`binding`] the preview/confirmation hash over settings, bundle and pages, and [`job`] the
 //! one-at-a-time send job that validates each reply and saves the succeeded pages as one v2
-//! report. The routes and the page that call them are part 2.
-pub mod binding;
+//! report. The routes and the page that call them live in `src/auth/source_reviewer.rs`.
+pub(crate) mod binding;
 mod findings;
 pub mod job;
 pub(crate) mod key;
-pub use key::KeyIdentity;
 #[cfg(test)]
 #[path = "key_tests.rs"]
 mod key_tests;
 #[cfg(test)]
 #[path = "log_tests.rs"]
 mod log_tests;
-pub mod payload;
-mod prompt;
+pub(crate) mod payload;
+pub(crate) mod prompt;
 mod providers;
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
@@ -55,7 +54,7 @@ const TEST_PAGE_PNG: &[u8] = &[
 ];
 
 use crate::assistant::download::https::{self, Https};
-pub use findings::Findings;
+pub(crate) use findings::Findings;
 use rig_core::error::ProviderError;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -81,7 +80,7 @@ pub(crate) async fn preparation_permit() -> tokio::sync::OwnedSemaphorePermit {
 
 /// The providers this slice enables (the plan's list; each costs its protocol check).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Provider {
+pub(crate) enum Provider {
     /// Mistral, on the chat wire.
     Mistral,
     /// `OpenAI`, on its default Responses route.
@@ -92,7 +91,7 @@ pub enum Provider {
 
 /// One reviewer: the provider, base URL, key and model, over the shared transport. The base URL
 /// is validated at build time and again before every send (in the transport).
-pub struct Reviewer {
+pub(crate) struct Reviewer {
     provider: Provider,
     base_url: Url,
     key: String,
@@ -125,13 +124,14 @@ impl Reviewer {
 
     /// Reviews one page: `image_png` is the page's review PNG, `units_json` its units as JSON
     /// text. The whole call, any retry included, runs under the per-page budget
-    /// [`https::PAGE_BUDGET`].
+    /// [`https::PAGE_BUDGET`]. Test-only: the routes send through the job, not one page at a time.
     ///
     /// # Errors
     ///
     /// A refused base URL, a fixed status message, a transport failure, an expired budget, or
     /// a reply that is not the findings JSON (a refusal included).
-    pub async fn review_page(
+    #[cfg(test)]
+    pub(crate) async fn review_page(
         &self,
         image_png: &[u8],
         units_json: &str,
@@ -141,12 +141,13 @@ impl Reviewer {
     }
 
     /// [`Self::review_page`] under an explicit total budget; the job applies
-    /// [`https::PAGE_BUDGET`], tests a shorter one.
+    /// [`https::PAGE_BUDGET`], tests a shorter one. Test-only like [`Self::review_page`].
     ///
     /// # Errors
     ///
     /// As [`Self::review_page`], or the budget expiring.
-    pub async fn review_page_within(
+    #[cfg(test)]
+    pub(crate) async fn review_page_within(
         &self,
         budget: std::time::Duration,
         image_png: &[u8],
@@ -253,10 +254,10 @@ fn usage_json(usage: &rig_core::completion::Usage) -> serde_json::Value {
     serde_json::Value::Object(object)
 }
 
-/// Builds the reviewer from the stored settings and the key file: the shipped transport
+/// Builds the reviewer from the stored settings and the key file over the shipped transport
 /// ([`https::Transport::reviewer`]: the platform trust store, public addresses only, no proxy,
-/// no redirects) and a provider client from the explicit key and the stored base URL, which is
-/// validated again here. Step 4's preview and send build it this way.
+/// no redirects): a provider client from the explicit key and the stored base URL, which is
+/// validated again here. The preview's send builds it this way.
 ///
 /// `Ok(None)` when no key is set or no model name is stored yet: there is no reviewer then.
 ///
@@ -265,7 +266,20 @@ fn usage_json(usage: &rig_core::completion::Usage) -> serde_json::Value {
 /// satisfy the save rule (a fixed message, never the key), or the transport cannot be set up.
 /// The key is read into memory for the build and dropped with the reviewer; it is never
 /// stored, shown or logged.
-pub async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppError> {
+pub(crate) async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppError> {
+    build_on(store, https::Transport::reviewer()).await
+}
+
+/// [`build`] over an explicit transport: a test build's job manager passes the one it was
+/// opened with (a route test's fake provider), so a send reaches it through the manager — no
+/// process-wide static, so a concurrently running test's `build` is not affected.
+///
+/// # Errors
+/// As [`build`].
+pub(crate) async fn build_on(
+    store: &crate::Store,
+    transport: https::Transport,
+) -> Result<Option<Reviewer>, crate::AppError> {
     use crate::AppError;
     let settings = store.reviewer_settings().await?;
     let Some(key) = store.secrets().read()? else {
@@ -282,7 +296,6 @@ pub async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppE
     }
     let key_text = std::str::from_utf8(&key)
         .map_err(|_| AppError::Invalid("The reviewer key file is not valid UTF-8."))?;
-    let transport = https::Transport::reviewer();
     let client = https::Https::new(&transport).map_err(|error| match error {
         https::Error::NoTrustStore => AppError::Invalid(
             "No trusted root certificates were found on this system: install the system CA \
@@ -308,7 +321,7 @@ pub async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crate::AppE
 /// Why one page's review failed. The messages are fixed: no key, no `Authorization` header, no
 /// URL, no provider body ever reaches them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReviewError {
+pub(crate) enum ReviewError {
     Base(&'static str),
     Status(u16),
     NoTrustStore,

@@ -639,28 +639,38 @@ pub(super) fn reviewer_findings(
     })
 }
 
+/// The optional write recheck of [`import_with`]: the reviewer routes pass their session
+/// recheck, which runs inside the transaction.
+pub(super) type Recheck<'a> = Option<&'a dyn Fn(&Connection) -> Result<(), AppError>>;
+
 pub(super) fn import(
     db: &mut Connection,
     source: i64,
     report: &Report,
     digest: &str,
 ) -> Result<SuggestionReportSummary, AppError> {
-    import_with(db, source, report, digest, None)
+    import_with(db, source, report, digest, None, None)
 }
 
 /// [`import`], with the reviewer job's rows to delete in the same transaction as the report's
 /// insert when the report comes from a job (`delete_job`): saving is atomic — the report and
 /// the row delete commit together, also on the repeat path — so a save that ran cannot leave
-/// the rows behind to be saved again.
+/// the rows behind to be saved again. The optional `recheck` (the reviewer routes pass their
+/// session recheck) runs inside the transaction, before the work and again before the commit:
+/// a failed recheck refuses the import with nothing written.
 pub(super) fn import_with(
     db: &mut Connection,
     source: i64,
     report: &Report,
     digest: &str,
     delete_job: Option<i64>,
+    recheck: Recheck<'_>,
 ) -> Result<SuggestionReportSummary, AppError> {
     let origin = report.origin()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some(recheck) = recheck {
+        recheck(&tx)?;
+    }
     let (pdf,bundle,raw): (String,String,Option<Vec<u8>>)=tx.query_row("SELECT pdf_hash,bundle_hash,CASE WHEN length(raw_json)<=33554432 THEN raw_json END FROM sources WHERE id=?1",[source],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.ok_or(AppError::SourceNotFound)?;
     let raw = raw.ok_or(AppError::Invalid(
         "Source extraction exceeds its byte limit.",
@@ -714,6 +724,9 @@ pub(super) fn import_with(
         if let Some(job_id) = delete_job {
             tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [job_id])?;
         }
+        if let Some(recheck) = recheck {
+            recheck(&tx)?;
+        }
         tx.commit()?;
         return Ok(summary);
     }
@@ -726,6 +739,9 @@ pub(super) fn import_with(
     // The job's rows go in the same transaction as the report's insert.
     if let Some(job_id) = delete_job {
         tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [job_id])?;
+    }
+    if let Some(recheck) = recheck {
+        recheck(&tx)?;
     }
     tx.commit()?;
     Ok(summary)

@@ -19,7 +19,6 @@
 //! so the peak is one source PNG plus one prepared image. The preview keeps each page's hash
 //! and sizes, not its bytes: the summaries are built one page at a time, and the image is
 //! rebuilt when the page is sent or shown ([`page_payload`], [`build_page_off_lock`]).
-#[cfg(test)]
 use super::binding::SourceExclusions;
 use super::{Provider, prompt};
 use crate::AppError;
@@ -37,7 +36,7 @@ const UNITS_LIMIT: usize = 8 * 1024 * 1024;
 
 /// One page's payload: the bytes that go out and their hash.
 #[derive(Clone, Debug)]
-pub struct PagePayload {
+pub(crate) struct PagePayload {
     /// The page row's id.
     pub page_id: i64,
     /// The one-based PDF page number.
@@ -534,14 +533,14 @@ pub(crate) async fn build_page_off_lock(
 
 /// Rebuilds one page's full payload on demand — a preview keeps only each page's hash and
 /// sizes; the image and unit JSON are rebuilt when the page is sent (the job does, just before
-/// the send, through [`build_page_off_lock`]) or shown. The rows are read under the store lock,
-/// the preparation runs off it. Test-only until part 2's preview page calls it per page.
+/// the send, through [`build_page_off_lock`]) or shown on the preview page's per-page links
+/// (`src/auth/source_reviewer.rs`). The rows are read under the store lock, the preparation
+/// runs off it.
 ///
 /// # Errors
 /// The source or page is missing, its stored artifacts are oversized or inconsistent, the raw
 /// extraction does not hold the page, or the image cannot be prepared under the provider's
 /// bounds.
-#[cfg(test)]
 pub(crate) async fn page_payload(
     store: &crate::Store,
     source: i64,

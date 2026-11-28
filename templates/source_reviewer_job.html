@@ -1,0 +1,23 @@
+{% extends "material_base.html" %}
+{% block title %}API review job · Mimik{% endblock %}
+{% block page_head %}{% if refresh %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<a href="/admin/materials/sources/{{ source }}">← Selected pages</a> · <a href="/admin/materials/sources/{{ source }}/reviewer">Preview</a>
+<h1>Source #{{ source }} — API review job</h1>
+{% if let Some(job) = job %}
+<p>Job #{{ job.id }}: <strong>{{ job.state }}</strong>{% if let Some(reason) = job.reason %} — {{ reason }}{% endif %} · {{ job.done }} / {{ job.total }} pages done.</p>
+{% if refresh %}<p><a href="/admin/materials/sources/{{ source }}/reviewer/job">Reload</a> — the page refreshes itself every two seconds while the job runs.</p>{% endif %}
+<ul>{% for page in job.pages %}<li>PDF page {{ page.pdf_page }} (page #{{ page.page_id }}): {{ page.page_state }}{% if let Some(failure) = page.failure %} — {{ failure }}{% endif %}</li>{% endfor %}</ul>
+{% if refresh %}
+<form method="post" action="/admin/materials/sources/{{ source }}/reviewer/job/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="job" value="{{ job.id }}"><button>Cancel the job</button></form>
+{% else if stuck %}
+<p>No job task is behind this row any more, so it cannot finish or be cancelled; discard it.</p>
+<form method="post" action="/admin/materials/sources/{{ source }}/reviewer/job/discard"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="job" value="{{ job.id }}"><button>Discard the job</button></form>
+{% else %}
+<form method="post" action="/admin/materials/sources/{{ source }}/reviewer/job/save"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="job" value="{{ job.id }}"><button>Save the report to the review screen</button></form>
+<form method="post" action="/admin/materials/sources/{{ source }}/reviewer/job/discard"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="job" value="{{ job.id }}"><button>Discard the job</button></form>
+{% endif %}
+{% else %}
+<p>No review job exists for this source. <a href="/admin/materials/sources/{{ source }}/reviewer">Choose pages to send</a>.</p>
+{% endif %}
+{% endblock %}

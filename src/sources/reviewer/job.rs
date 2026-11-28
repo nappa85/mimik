@@ -21,7 +21,10 @@
 //! report's `created_at` comes from the rows' stored `created_at`, so the digest is
 //! deterministic) and feeds it through `sources::reports::import_with` (step 6), which rechecks
 //! the bundle binding against the source's current bundle (the only recheck at save time). A
-//! job with no succeeded page stores no report. The page payloads are prepared off the store
+//! job with no succeeded page stores no report. The routes pass a session recheck
+//! ([`WriteRecheck`]) into `start`, `save` and `discard`; it runs inside their write
+//! transactions, so a session revoked, logged out or disabled after the request's own checks
+//! still refuses the write with nothing written. The page payloads are prepared off the store
 //! lock (`payload::off_lock`, under the reviewer's own per-page preparation permit — never the
 //! region job slot — with `raw_json` parsed once per preview, confirm or job), so image and
 //! JSON work never holds the database mutex.
@@ -35,26 +38,33 @@ use std::sync::{
 };
 use tokio::sync::{Mutex, MutexGuard, watch};
 
+/// The write recheck a route passes into the manager's writes (`start`, `save`, `discard`): it
+/// runs inside the write transaction, so a session revoked, logged out or disabled after the
+/// request's own checks still refuses the write with nothing written. The routes pass
+/// `move |db| admission.recheck_owner_write(db, &auth).map(|_| ())`; the backend's own tests
+/// pass a no-op.
+pub(crate) type WriteRecheck = Arc<dyn Fn(&Connection) -> Result<(), AppError> + Send + Sync>;
+
 /// The per-page failure reason when the cumulative 5,000-issue cap is reached.
-pub const REPORT_FULL: &str = "report full";
+pub(crate) const REPORT_FULL: &str = "report full";
 /// The per-page failure reason when the re-serialized findings exceed the 4 MiB column bound.
-pub const REPLY_TOO_LARGE: &str = "the reply is too large";
+pub(crate) const REPLY_TOO_LARGE: &str = "the reply is too large";
 /// The per-page failure reason when the rebuilt payload no longer matches the confirmed one.
-pub const PAGE_CHANGED: &str = "the page changed since the preview";
+pub(crate) const PAGE_CHANGED: &str = "the page changed since the preview";
 /// The per-page failure reason when the page could not be rebuilt at all.
-pub const PAGE_UNREADABLE: &str = "the page could not be rebuilt";
+pub(crate) const PAGE_UNREADABLE: &str = "the page could not be rebuilt";
 /// The job-level stop reason when the source's raw extraction cannot be read or parsed.
-pub const SOURCE_UNREADABLE: &str = "the source's extraction could not be read";
+pub(crate) const SOURCE_UNREADABLE: &str = "the source's extraction could not be read";
 /// The job-level stop reason when the settings, key or bundle changed mid-job.
-pub const BINDING_CHANGED: &str = "the reviewer settings or the source changed";
+pub(crate) const BINDING_CHANGED: &str = "the reviewer settings or the source changed";
 /// The job-level stop reason set at startup on a job that was running.
-pub const INTERRUPTED: &str = "interrupted";
+pub(crate) const INTERRUPTED: &str = "interrupted";
 /// The job-level stop reason when the job's page work panicked (the task's `JoinError` is
 /// settled, so a panic cannot leak the manager's slot).
-pub const PANICKED: &str = "the job's page work panicked";
+pub(crate) const PANICKED: &str = "the job's page work panicked";
 /// The reason an orphaned `running` row is settled with when it is discarded (no task is behind
 /// it: the caller that started it was dropped before the task ran).
-pub const ORPHANED: &str = "orphaned: no job task is behind it";
+pub(crate) const ORPHANED: &str = "orphaned: no job task is behind it";
 
 /// The most bytes of re-serialized findings the `findings` column holds (the 4 MiB bound).
 const FINDINGS_LIMIT: usize = 4 * 1024 * 1024;
@@ -71,7 +81,7 @@ struct JobPage {
 
 /// What a progress poll shows of one page.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PageProgress {
+pub(crate) struct PageProgress {
     pub page_id: i64,
     pub pdf_page: i64,
     pub page_state: String,
@@ -80,7 +90,7 @@ pub struct PageProgress {
 
 /// What a progress poll shows of the job.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JobProgress {
+pub(crate) struct JobProgress {
     pub id: i64,
     pub source: i64,
     pub state: String,
@@ -101,6 +111,11 @@ struct Inner {
     gate: Mutex<()>,
     control: Mutex<Option<Running>>,
     singleton: bool,
+    /// Test-only: the transport the manager's `build` uses in `start`, so a route test's send
+    /// reaches its fake provider through the manager instead of a process-wide static. The
+    /// field does not exist in a non-test build, which always builds the shipped transport.
+    #[cfg(test)]
+    transport: Option<https::Transport>,
     /// Test hook, per manager (so parallel job tests cannot consume each other's flag): when
     /// set, the next page's work panics once, to prove a panicking job still settles and
     /// releases this manager's slot.
@@ -114,22 +129,53 @@ struct Inner {
     /// control-slot fill, so a `discard` in that window can be tested. Armed through
     /// [`Manager::arm_insert_fill_hold`].
     #[cfg(test)]
-    insert_fill_hold: std::sync::Mutex<Option<InsertFillHold>>,
+    insert_fill_hold: std::sync::Mutex<Option<Hold>>,
+    /// Test hook, per manager: the next started job's task holds between the confirmation and
+    /// its row insert (before any page is sent), so a session revoked in that window can be
+    /// tested against the insert transaction's recheck. Armed through
+    /// [`Manager::arm_pre_insert_hold`].
+    #[cfg(test)]
+    pre_insert_hold: std::sync::Mutex<Option<Hold>>,
+    /// Test hook, per manager: the next `save` or `discard` holds before its write transaction,
+    /// so a session revoked in that window can be tested against the recheck. Armed through
+    /// [`Manager::arm_write_hold`].
+    #[cfg(test)]
+    write_hold: std::sync::Mutex<Option<Hold>>,
+    /// Test hook, per manager: the next `settle_job` holds between its row update and its
+    /// control-slot clear, so a job page read in that window can be tested. Armed through
+    /// [`Manager::arm_settle_hold`].
+    #[cfg(test)]
+    settle_hold: std::sync::Mutex<Option<Hold>>,
 }
 
-/// A test hold between the job task's row insert and its control-slot fill: `entered` is
-/// signalled once the rows are inserted, then the task waits for `release` before it fills the
-/// slot.
+/// A test hold: `entered` is signalled once the holder reaches the hold point, then it waits
+/// for `release`.
 #[cfg(test)]
-pub(crate) struct InsertFillHold {
+pub(crate) struct Hold {
     pub(crate) entered: tokio::sync::oneshot::Sender<()>,
     pub(crate) release: tokio::sync::oneshot::Receiver<()>,
 }
 
+/// The insert/fill hold of the job task, as [`Hold`].
+#[cfg(test)]
+pub(crate) type InsertFillHold = Hold;
+
 #[cfg(test)]
 impl Inner {
-    fn take_insert_fill_hold(&self) -> Option<InsertFillHold> {
+    fn take_insert_fill_hold(&self) -> Option<Hold> {
         self.insert_fill_hold.lock().ok()?.take()
+    }
+
+    fn take_pre_insert_hold(&self) -> Option<Hold> {
+        self.pre_insert_hold.lock().ok()?.take()
+    }
+
+    fn take_write_hold(&self) -> Option<Hold> {
+        self.write_hold.lock().ok()?.take()
+    }
+
+    fn take_settle_hold(&self) -> Option<Hold> {
+        self.settle_hold.lock().ok()?.take()
     }
 }
 
@@ -166,13 +212,43 @@ impl Manager {
         if MANAGER_OPEN.swap(true, Ordering::AcqRel) {
             return Err(AppError::Conflict);
         }
-        match Self::initialize(store, Arc::new(binding::NoSourceExclusions), true).await {
+        #[cfg(not(test))]
+        let result = Self::initialize(store, Arc::new(binding::NoSourceExclusions), true).await;
+        #[cfg(test)]
+        let result =
+            Self::initialize(store, Arc::new(binding::NoSourceExclusions), true, None).await;
+        match result {
             Ok(manager) => Ok(manager),
             Err(error) => {
                 MANAGER_OPEN.store(false, Ordering::Release);
                 Err(error)
             }
         }
+    }
+
+    /// Test seam: [`Self::open`] over an explicit transport, which the manager keeps and uses
+    /// for the `build` its `start` runs — a route test's send reaches its fake provider through
+    /// the manager, with no process-wide static a concurrent test could arm or disarm. Like
+    /// [`Self::with_exclusions`] this is a non-singleton manager: it never touches the
+    /// process-wide `MANAGER_OPEN` guard (only production's [`Self::open`] does), so a test whose
+    /// stalled job keeps its manager alive until its runtime is dropped cannot make another
+    /// test's `open_with_transport` fail with `Conflict`. Test builds only: the field and this
+    /// constructor do not exist in a shipping build.
+    ///
+    /// # Errors
+    /// A database failure.
+    #[cfg(test)]
+    pub(crate) async fn open_with_transport(
+        store: Store,
+        transport: https::Transport,
+    ) -> Result<Self, AppError> {
+        Self::initialize(
+            store,
+            Arc::new(binding::NoSourceExclusions),
+            false,
+            Some(transport),
+        )
+        .await
     }
 
     /// Test seam: a manager with a different source-exclusion lookup (a synthetic source with
@@ -182,7 +258,7 @@ impl Manager {
         store: Store,
         exclusions: Arc<dyn binding::SourceExclusions>,
     ) -> Result<Self, AppError> {
-        Self::initialize(store, exclusions, false).await
+        Self::initialize(store, exclusions, false, None).await
     }
 
     /// Test seam: [`Self::with_exclusions`] whose next page's work panics once — the flag is
@@ -223,10 +299,41 @@ impl Manager {
         }
     }
 
+    /// Test seam: arms the pre-insert hold on this manager — the next started job's task
+    /// signals `hold.entered` once the confirmation is done and then waits for `hold.release`
+    /// before it inserts its rows (before any page is sent).
+    #[cfg(test)]
+    pub(crate) fn arm_pre_insert_hold(&self, hold: Hold) {
+        if let Ok(mut guard) = self.inner.pre_insert_hold.lock() {
+            *guard = Some(hold);
+        }
+    }
+
+    /// Test seam: arms the write hold on this manager — the next `save` or `discard` signals
+    /// `hold.entered` once it begins and then waits for `hold.release` before its write
+    /// transaction.
+    #[cfg(test)]
+    pub(crate) fn arm_write_hold(&self, hold: Hold) {
+        if let Ok(mut guard) = self.inner.write_hold.lock() {
+            *guard = Some(hold);
+        }
+    }
+
+    /// Test seam: arms the settle hold on this manager — the next `settle_job` signals
+    /// `hold.entered` once its row update has committed and then waits for `hold.release` before
+    /// it clears the control slot.
+    #[cfg(test)]
+    pub(crate) fn arm_settle_hold(&self, hold: Hold) {
+        if let Ok(mut guard) = self.inner.settle_hold.lock() {
+            *guard = Some(hold);
+        }
+    }
+
     async fn initialize(
         store: Store,
         exclusions: Arc<dyn binding::SourceExclusions>,
         singleton: bool,
+        #[cfg(test)] transport: Option<https::Transport>,
     ) -> Result<Self, AppError> {
         store
             .run(|db| {
@@ -256,11 +363,19 @@ impl Manager {
                 control: Mutex::new(None),
                 singleton,
                 #[cfg(test)]
+                transport,
+                #[cfg(test)]
                 panic_pages: AtomicBool::new(false),
                 #[cfg(test)]
                 fail_first_settle: AtomicBool::new(false),
                 #[cfg(test)]
                 insert_fill_hold: std::sync::Mutex::new(None),
+                #[cfg(test)]
+                pre_insert_hold: std::sync::Mutex::new(None),
+                #[cfg(test)]
+                write_hold: std::sync::Mutex::new(None),
+                #[cfg(test)]
+                settle_hold: std::sync::Mutex::new(None),
             }),
         })
     }
@@ -269,30 +384,65 @@ impl Manager {
         &self.inner.store
     }
 
+    /// The manager's source-exclusion lookup, for the routes that rebuild one page's payload
+    /// (the preview page's image and unit JSON links).
+    pub(crate) fn exclusions(&self) -> &Arc<dyn binding::SourceExclusions> {
+        &self.inner.exclusions
+    }
+
     /// Starts one job: rebuilds everything through [`binding::confirm`] and refuses a hash
     /// mismatch, stores one row per page with the confirmed payload hash and the endpoint and
     /// model the job starts with, and spawns the job task. One job at a time for the install:
-    /// `start` refuses while any job's rows still exist, not only while a task runs.
+    /// `start` refuses while any job's rows still exist, not only while a task runs. The
+    /// `recheck` runs inside the transaction that inserts the job rows (in the job task, before
+    /// any page is sent): a session revoked after the request's own checks refuses the start
+    /// with nothing written, the job never runs and the control slot stays free.
     ///
     /// # Errors
     /// Another job is running, a previous job's rows still exist (save or discard the previous
     /// review first), no reviewer is configured (no key or no model), the confirmation or the
-    /// hash does not hold, or a storage failure.
-    pub async fn start(
+    /// hash does not hold, the recheck refuses, or a storage failure.
+    pub(crate) async fn start(
         &self,
         source: i64,
         pages: &[i64],
         hash: &str,
         no_exclusion_confirmed: bool,
+        recheck: WriteRecheck,
     ) -> Result<i64, AppError> {
-        let reviewer = super::build(self.store()).await?.ok_or(AppError::Invalid(
+        let reviewer = self.build_reviewer().await?.ok_or(AppError::Invalid(
             "The reviewer is not configured: set the API key and the model.",
         ))?;
-        self.begin(reviewer, source, pages, hash, no_exclusion_confirmed)
-            .await
+        self.begin(
+            reviewer,
+            source,
+            pages,
+            hash,
+            no_exclusion_confirmed,
+            recheck,
+        )
+        .await
     }
 
-    /// Test seam: [`Self::start`] with an explicit reviewer (the fake provider's transport).
+    /// The reviewer [`Self::start`] builds: over the transport the manager was opened with in a
+    /// test build (a route test's fake provider), over the shipped one otherwise.
+    async fn build_reviewer(&self) -> Result<Option<Reviewer>, AppError> {
+        #[cfg(test)]
+        let built = super::build_on(
+            self.store(),
+            self.inner
+                .transport
+                .clone()
+                .unwrap_or_else(https::Transport::reviewer),
+        )
+        .await;
+        #[cfg(not(test))]
+        let built = super::build(self.store()).await;
+        built
+    }
+
+    /// Test seam: [`Self::start`] with an explicit reviewer (the fake provider's transport) and
+    /// an explicit write recheck (a no-op in these tests).
     #[cfg(test)]
     pub(crate) async fn start_with_reviewer(
         &self,
@@ -301,9 +451,17 @@ impl Manager {
         pages: &[i64],
         hash: &str,
         no_exclusion_confirmed: bool,
+        recheck: WriteRecheck,
     ) -> Result<i64, AppError> {
-        self.begin(reviewer, source, pages, hash, no_exclusion_confirmed)
-            .await
+        self.begin(
+            reviewer,
+            source,
+            pages,
+            hash,
+            no_exclusion_confirmed,
+            recheck,
+        )
+        .await
     }
 
     async fn begin(
@@ -313,6 +471,7 @@ impl Manager {
         pages: &[i64],
         hash: &str,
         no_exclusion_confirmed: bool,
+        recheck: WriteRecheck,
     ) -> Result<i64, AppError> {
         let _gate = lock(&self.inner.gate).await;
         // The control slot is checked and then released before the wait: the job task takes
@@ -367,6 +526,7 @@ impl Manager {
                     payload_hash: page.hash.clone(),
                 })
                 .collect(),
+            recheck,
         };
         let (id_sender, id_receiver) = tokio::sync::oneshot::channel();
         let (cancel, cancelled) = watch::channel(false);
@@ -401,7 +561,16 @@ impl Manager {
         let supervisor_store = store.clone();
         tokio::spawn(async move {
             #[cfg(test)]
+            let pre_insert_hold = inner.take_pre_insert_hold();
+            #[cfg(test)]
             let hold = inner.take_insert_fill_hold();
+            // Test hold between the confirmation and the row insert, before any page is sent:
+            // the store lock is free here, so a test can revoke the session in this window.
+            #[cfg(test)]
+            if let Some(hold) = pre_insert_hold {
+                let _ = hold.entered.send(());
+                let _ = hold.release.await;
+            }
             let mut control = inner.control.lock().await;
             let pages = start.pages.clone();
             let inserted = insert_job_rows(&supervisor_store, &start, pages).await;
@@ -442,13 +611,25 @@ impl Manager {
         });
     }
 
-    /// Cancels the running job, between pages or during one; `false` when nothing runs.
-    pub async fn cancel(&self) -> bool {
+    /// Cancels the job with id `id`, between pages or during one; `false` when nothing runs or
+    /// the running job is not `id` (a job that ended and a new one that started between the
+    /// check and the cancel must not be cancelled by the old id). The id is compared with the
+    /// running slot under the control lock.
+    pub(crate) async fn cancel(&self, id: i64) -> bool {
         let control = lock(&self.inner.control).await;
         match control.as_ref() {
-            Some(running) => running.cancel.send(true).is_ok(),
-            None => false,
+            Some(running) if running.id == id => running.cancel.send(true).is_ok(),
+            _ => false,
         }
+    }
+
+    /// Whether a live job task is behind the control slot for `id`. Test-only single read: the
+    /// job page reads the progress and the liveness together through
+    /// [`Self::progress_with_liveness`] instead, so both come from the same moment.
+    #[cfg(test)]
+    pub(crate) async fn is_live(&self, id: i64) -> bool {
+        let control = lock(&self.inner.control).await;
+        control.as_ref().is_some_and(|running| running.id == id)
     }
 
     /// The current job's progress, or `None` when there is none. Reads the rows, never the
@@ -456,19 +637,29 @@ impl Manager {
     ///
     /// # Errors
     /// A database failure.
-    pub async fn progress(&self) -> Result<Option<JobProgress>, AppError> {
-        self.store()
-            .run(|db| {
-                let id: Option<i64> =
-                    db.query_row("SELECT max(id) FROM source_review_jobs", [], |row| {
-                        row.get(0)
-                    })?;
-                let Some(id) = id else {
-                    return Ok(None);
-                };
-                Ok(Some(load_progress(db, id)?))
-            })
-            .await
+    pub(crate) async fn progress(&self) -> Result<Option<JobProgress>, AppError> {
+        self.store().run(read_progress).await
+    }
+
+    /// The job page's read: the current job's progress and whether a live job task is behind it,
+    /// read together under the control lock — lock order control, then store, as the job task
+    /// holds them across its row insert and slot fill, and `settle_job` never holds both, so
+    /// this cannot deadlock against either. Reading both in one critical section means a
+    /// `settle_job` landing between two separate reads can no longer show a finishing job as
+    /// stuck: the page treats the job as stuck only when both readings come from the same moment.
+    ///
+    /// # Errors
+    /// A database failure.
+    pub(crate) async fn progress_with_liveness(
+        &self,
+    ) -> Result<Option<(JobProgress, bool)>, AppError> {
+        let control = lock(&self.inner.control).await;
+        let slot_id = control.as_ref().map(|running| running.id);
+        let progress = self.store().run(read_progress).await?;
+        let live = progress
+            .as_ref()
+            .is_some_and(|progress| Some(progress.id) == slot_id);
+        Ok(progress.map(|progress| (progress, live)))
     }
 
     /// Saves the job's report: one v2 report of the succeeded pages, fed through
@@ -479,25 +670,47 @@ impl Manager {
     /// requested model and the source's bundle and PDF hashes stored on the job's rows at start,
     /// and its `created_at` from the rows' stored `created_at`, so a key rotation, a settings
     /// change or a repeated save after the job does not lose or duplicate its succeeded pages.
+    /// The `recheck` runs inside the `import_with` transaction (and inside the delete
+    /// transaction when no report is stored): a session revoked after the request's own checks
+    /// refuses the save with nothing written.
     ///
     /// # Errors
-    /// The job is still running, the report is refused, or a storage failure.
-    pub async fn save(
+    /// The job is still running, the report is refused, the recheck refuses, or a storage failure.
+    pub(crate) async fn save(
         &self,
         id: i64,
+        recheck: WriteRecheck,
     ) -> Result<Option<crate::sources::SuggestionReportSummary>, AppError> {
         let _gate = lock(&self.inner.gate).await;
+        // Test hold before the write transactions: the store lock is free here, so a test can
+        // revoke the session in this window.
+        #[cfg(test)]
+        let hold = self.inner.take_write_hold();
+        #[cfg(test)]
+        if let Some(hold) = hold {
+            let _ = hold.entered.send(());
+            let _ = hold.release.await;
+        }
         let store = self.store().clone();
         let prepared = store.run(move |db| prepare_report(db, id)).await?;
         let Some((source, report, digest)) = prepared else {
             // No succeeded page: no report, and the rows go.
-            delete_rows(&store, id).await?;
+            delete_rows(&store, id, recheck).await?;
             return Ok(None);
         };
-        // `import_with` owns its transaction, rechecks the bundle binding and deletes the job's
-        // rows in the same transaction as the insert.
+        // `import_with` owns its transaction, rechecks the bundle binding and the passed
+        // recheck, and deletes the job's rows in the same transaction as the insert.
         let summary = store
-            .run(move |db| reports::import_with(db, source, &report, &digest, Some(id)))
+            .run(move |db| {
+                reports::import_with(
+                    db,
+                    source,
+                    &report,
+                    &digest,
+                    Some(id),
+                    Some(recheck.as_ref()),
+                )
+            })
             .await?;
         Ok(Some(summary))
     }
@@ -507,18 +720,30 @@ impl Manager {
     /// before filling the slot): it is settled, then deleted, in the same transaction. The
     /// control slot is held across the delete — the job task holds that lock from before its
     /// row insert until its slot is filled — so a live job's `running` row always reads with its
-    /// slot filled here and is refused, never deleted.
+    /// slot filled here and is refused, never deleted. The `recheck` runs inside the delete
+    /// transaction: a session revoked after the request's own checks refuses the discard with
+    /// nothing written.
     ///
     /// # Errors
-    /// The job is still running with a task behind it, or a storage failure.
-    pub async fn discard(&self, id: i64) -> Result<(), AppError> {
+    /// The job is still running with a task behind it, the recheck refuses, or a storage failure.
+    pub(crate) async fn discard(&self, id: i64, recheck: WriteRecheck) -> Result<(), AppError> {
         let _gate = lock(&self.inner.gate).await;
+        // Test hold before the write transaction: the store lock is free here, so a test can
+        // revoke the session in this window.
+        #[cfg(test)]
+        let hold = self.inner.take_write_hold();
+        #[cfg(test)]
+        if let Some(hold) = hold {
+            let _ = hold.entered.send(());
+            let _ = hold.release.await;
+        }
         let control = lock(&self.inner.control).await;
         let control_id = control.as_ref().map(|running| running.id);
         self.store()
             .run(move |db| {
                 let now = now(db)?;
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                recheck(&tx)?;
                 let state: Option<String> = tx
                     .query_row(
                         "SELECT state FROM source_review_jobs WHERE id=?1 LIMIT 1",
@@ -545,6 +770,7 @@ impl Manager {
                     )?;
                 }
                 tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [id])?;
+                recheck(&tx)?;
                 tx.commit()?;
                 Ok(())
             })
@@ -552,7 +778,8 @@ impl Manager {
     }
 }
 
-/// What a job starts with, as the preview confirmed it: stored on every row of the job.
+/// What a job starts with, as the preview confirmed it: stored on every row of the job, plus
+/// the write recheck the route passed in (run inside the row-insert transaction).
 struct JobStart {
     source: i64,
     binding_hash: String,
@@ -562,6 +789,7 @@ struct JobStart {
     requested_model: String,
     provider: Provider,
     pages: Vec<JobPage>,
+    recheck: WriteRecheck,
 }
 
 /// Allocates a job id from the monotonic counter table (migration 042): an id is never reused
@@ -588,12 +816,15 @@ pub(super) fn next_job_id(db: &Connection) -> Result<i64, AppError> {
 /// while any job's rows still exist: one unsaved job at a time, so a finished but unsaved job
 /// is not orphaned behind a new one ("save or discard the previous review first"). The
 /// source's bundle and PDF hashes as confirmed by the preview are stored on every row, so the
-/// saved report's binding is checked against the source's current bundle, not a copy.
+/// saved report's binding is checked against the source's current bundle, not a copy. The
+/// `recheck` runs inside the transaction, before any row is written and again before the
+/// commit: a failed recheck refuses the start with nothing written.
 async fn insert_job_rows(
     store: &Store,
     start: &JobStart,
     job_pages: Vec<JobPage>,
 ) -> Result<i64, AppError> {
+    let recheck = start.recheck.clone();
     let start = JobStart {
         source: start.source,
         binding_hash: start.binding_hash.clone(),
@@ -603,11 +834,13 @@ async fn insert_job_rows(
         requested_model: start.requested_model.clone(),
         provider: start.provider,
         pages: job_pages,
+        recheck: recheck.clone(),
     };
     store
         .run(move |db| {
             let now = now(db)?;
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            recheck(&tx)?;
             let existing: Option<i64> = tx
                 .query_row("SELECT 1 FROM source_review_jobs LIMIT 1", [], |row| {
                     row.get(0)
@@ -639,6 +872,7 @@ async fn insert_job_rows(
                     ],
                 )?;
             }
+            recheck(&tx)?;
             tx.commit()?;
             Ok(id)
         })
@@ -733,14 +967,31 @@ pub(super) fn prepare_report(
     Ok(Some((source, report, digest)))
 }
 
-/// Deletes all of the job's rows.
-async fn delete_rows(store: &Store, id: i64) -> Result<(), AppError> {
+/// Deletes all of the job's rows in one transaction, after the `recheck` (a failed recheck
+/// refuses the delete with nothing written).
+async fn delete_rows(store: &Store, id: i64, recheck: WriteRecheck) -> Result<(), AppError> {
     store
         .run(move |db| {
-            db.execute("DELETE FROM source_review_jobs WHERE id=?1", [id])?;
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            recheck(&tx)?;
+            tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [id])?;
+            recheck(&tx)?;
+            tx.commit()?;
             Ok(())
         })
         .await
+}
+
+/// Reads the current job's progress (the highest job id's rows), or `None` when there is none.
+/// Reads the rows, never the findings.
+fn read_progress(db: &mut Connection) -> Result<Option<JobProgress>, AppError> {
+    let id: Option<i64> = db.query_row("SELECT max(id) FROM source_review_jobs", [], |row| {
+        row.get(0)
+    })?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    Ok(Some(load_progress(db, id)?))
 }
 
 fn load_progress(db: &Connection, id: i64) -> Result<JobProgress, AppError> {
@@ -1070,6 +1321,13 @@ async fn settle_job(inner: &Arc<Inner>, store: &Store, job_id: i64, stopped: Opt
         if retry.is_err() {
             eprintln!("Mimik: the reviewer job could not be settled again");
         }
+    }
+    // Test hook: hold between the row update and the slot clear — the rows are settled, the slot
+    // is still filled — so a job page read in this window can be tested.
+    #[cfg(test)]
+    if let Some(hold) = inner.take_settle_hold() {
+        let _ = hold.entered.send(());
+        let _ = hold.release.await;
     }
     // Release the manager's slot.
     let mut control = inner.control.lock().await;

@@ -26,19 +26,6 @@ accepted automatically and no confidence approves anything (AGENTS.md).
   page image is sent as it is", and the owner ticks an explicit confirmation. When a source
   has exclusions, they are blacked out of the images and removed from the units.
 
-## Status (2026-11-27)
-
-Steps 1-3 (protocol check, transport, settings and key) and the backend of steps 4-6 — the
-page payload, the binding hash, the job and the report — live in `src/sources/reviewer/`
-(`payload.rs`, `binding.rs`, `job.rs`, migration 042) and are described in the reviewer
-section of `docs/sources-and-retrieval.md`.
-
-What remains of steps 4-6 is **part 2**: the routes and the page on the source in
-`/admin/materials` — the preview (provider, host, model, each page with a link to the exact
-image and its unit JSON, the page count and the approximate text/image bytes prominently),
-the watermark confirmation, "Send" carrying the binding hash, progress, cancel, and save —
-with the ownership and CSRF checks. No route or template exists yet.
-
 ## What is sent, per page (reference for part 2's preview)
 
 - The page's stored review PNG (up to 12 MiB, `src/sources/import.rs`), downscaled through
@@ -59,10 +46,6 @@ with the ownership and CSRF checks. No route or template exists yet.
 
 ## Steps
 
-4-6. **Part 2:** the routes and the page described above. "Send" carries one hash over the
-   settings (provider, base URL, model, key identity), the source's bundle hash and every
-   page's payload hash; the server rebuilds through `binding::confirm` and refuses a mismatch
-   with a fresh preview.
 7. **Docs and gate:** `release-scope.md` (optional, owner key; Mistral live-verified, OpenAI
    and Anthropic fixture-only), decisions (provider list, transport and proxy DEP, the
    watermark confirmation), limitations; `tools/review_extraction.py` stays as a developer
@@ -72,17 +55,10 @@ with the ownership and CSRF checks. No route or template exists yet.
 
 Remaining:
 
-- Ownership and CSRF on the routes (part 2).
 - Browser check (Chromium, release binary, fake provider, no network): settings, preview,
   confirmation, send, progress, cancel, the report in the review screen; JavaScript on and off.
 - Live trial (outside CI): Mistral Large on MÖRK BORG IT pages 22-39, issue and token counts
   against the Python tool's figures in `docs/results.md`.
-
-## Slices
-
-(a) steps 1-3 (protocol check, transport, settings and key) and (b) part 1 (the send-path
-backend) are done; (b) part 2 (the routes and page), (c) browser check, live trial and docs
-remain. Each is its own reviewed change.
 
 ## Out of scope
 

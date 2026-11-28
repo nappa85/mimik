@@ -2,7 +2,7 @@
 
 A **source** is one prepared extraction run of a locally owned manual: the original PDF, the Marker structured extraction (`source.json`), the prepared manifest (`bundle.json`) and one original-page PNG per selected page. Sources are stored privately in SQLite and reviewed by the Owner. Reviewed units feed lexical lookup. Nothing in this workflow lets a model approve evidence or change sheets or rules.
 
-Code: `src/sources/`, `src/auth/materials.rs`, migrations `003`, `004`, `005`, `007`, `009`, `015`, `017`, `024`–`026`, `029`, `036`, `assets/source-regions.js`, `assets/source-review.js`. Tests: `tests/source_*.rs`, `src/sources/upload_tests.rs`, `src/campaigns/material_tests.rs`, `tools/test_source_tools.py`.
+Code: `src/sources/`, `src/auth/materials.rs`, migrations `003`, `004`, `005`, `007`, `009`, `015`, `017`, `024`–`026`, `029`, `036`, `assets/source-regions.js`, `assets/source-review.js`. Tests: `tests/source_*.rs`, `src/sources/upload_tests.rs`, `src/campaigns/material_tests.rs`, `src/campaigns/source_reviewer_route_tests.rs`, `tools/test_source_tools.py`.
 
 ## Internal PDF worker (Linux)
 
@@ -851,12 +851,15 @@ The page's readiness is a cheap check — a key is set and passes the save rule,
 and the stored base URL validates — it builds no TLS client and copies the key into no `String`.
 `sources::reviewer::build` builds a reviewer from the stored settings and the key file over the
 shared transport of `src/assistant/download/https.rs` (DEP-34): public addresses only, no
-redirects, no proxy, bodies bounded at 4 MiB.
+redirects, no proxy, bodies bounded at 4 MiB. The send's `Manager::start` builds it this way; in
+a test build the manager carries the transport it was opened with
+(`Manager::open_with_transport`), so a route test's send reaches its fake provider through the
+manager, not through a process-wide static.
 
 ### The send path (steps 4-6, backend; `src/sources/reviewer/{payload,binding,job}.rs`)
 
-The backend of steps 4-6 exists as library functions; the routes and the page that call them
-are the plan's part 2. No route serves a send yet.
+The backend of steps 4-6 exists as library functions, called by the routes of
+`src/auth/source_reviewer.rs` (the plan's part 2, below).
 
 - **Page payload** (`payload.rs`): the page's stored review PNG, downscaled through the bounded
   decode/encode of `region.rs` (`region::prepare`) to the provider's image limit
@@ -891,7 +894,11 @@ are the plan's part 2. No route serves a send yet.
   page count, text bytes and image bytes, and keeps each page's hash and sizes, not its bytes —
   the image is rebuilt when the page is sent or shown (`payload::page_payload`).
   `confirm(store, key, source, pages, hash, …)` rebuilds everything and refuses a mismatch.
-  The default selection is the pages that are not complete.
+  The default selection is the first 200 incomplete pages in PDF order (`SELECTION_LIMIT`; the
+  preview and the send's confirmation rebuild every selected page inside one request's
+  deadline, which is why the batch is bounded), the page says how many incomplete pages the
+  source has and offers a next-batch link selecting the following 200; an explicit selection
+  over 200 is still refused.
   A source without exclusions cannot be previewed or sent unless the caller passes the
   no-exclusion confirmation (imported sources carry none today: SRC-13 exclusions exist only
   on staged uploads; source-level ones arrive with route A step 4c, and the shipped lookup
@@ -904,8 +911,15 @@ are the plan's part 2. No route serves a send yet.
   runs — with "save or discard the previous review first", so a finished but unsaved job is not
   orphaned behind a new one. The job runs as an async task on the application runtime; a job
   whose page work panics is settled `failed` with a fixed reason and releases the slot (the task's
-  `JoinError` is awaited), so a panic cannot leak it. `progress` reads the rows, `cancel` works
-  between pages and during one, `save` and `discard` delete the rows. Just before each send the
+  `JoinError` is awaited), so a panic cannot leak it. `progress` reads the rows, `cancel(id)`
+  cancels the job with that id only — the id is compared with the running slot under the control
+  lock, so a job that ended and a new one that started in between is not cancelled by the old
+  id — and works between pages and during one; `save` and `discard` delete the rows. The routes
+  pass a session recheck (`job::WriteRecheck`: the CSRF admission bound to the owner's session)
+  into `start`, `save` and `discard`, and it runs inside their write transactions (the row
+  insert, `import_with`, the discard's delete), so a session revoked, logged out or disabled
+  after the request's own checks still refuses the write with nothing written. `is_live(id)`
+  tells whether a live task is behind the control slot for `id`. Just before each send the
   page is rebuilt and its payload hash compared (a mismatch fails that page only), and the
   settings, key identity and bundle hash are rechecked through the binding hash (a mismatch stops
   the job). One retry on 429/503 within the 300 s page budget, honouring `Retry-After` (read from
@@ -944,6 +958,78 @@ are the plan's part 2. No route serves a send yet.
   and saving twice cannot store two reports. A job with no succeeded page stores no report.
   Model output stays advice: the report shows in the review screen like an imported one,
   nothing is accepted automatically.
+
+### The routes and the page (part 2; `src/auth/source_reviewer.rs`)
+
+The owner's reviewer routes live on the source in `/admin/materials`. Every route starts with
+`owner_auth` (a player gets 403, an anonymous session 401, as on the other material routes),
+renders under the material pages' strict sheet policy, and works without JavaScript. Every POST
+checks the session-bound CSRF token (`csrf` field) before any work and lives in a router with a
+small `DefaultBodyLimit` (16 KiB for the send, 1 KiB for the job actions, so an oversized body is
+refused at extraction); the send, save and discard then pass the admission into the manager's
+writes, which recheck it inside their write transactions; errors map through the materials
+`error()` style. The boundary gives exactly the payload-rebuilding routes — the preview, the
+per-page image and unit JSON, and the send, matched by path shape — a ten-minute deadline
+instead of the ordinary five seconds, because the preview and the send's confirmation rebuild
+every selected page's bounded payload inside one request's deadline (the real reason for the
+200-page bound as well); the job page and the job actions keep the ordinary deadline, and the
+job itself runs as a task, outside any request deadline.
+
+- `GET /admin/materials/sources/{id}/reviewer` — the preview. The selection is the default
+  batch — the first 200 incomplete pages in PDF order (`binding::default_pages`, which also
+  returns the source's incomplete-page count; the page states the count and offers a
+  next-batch link selecting the following 200 after the last selected one) — or the `pages=…`
+  query (page row ids, comma lists; the selection form's window checkboxes post back by GET,
+  merged over `off`/`page` fields), bounded at 200 pages and refusing ids outside the source. A
+  selection field that does not parse leaves the forms empty (the hidden `pages` field and the
+  checkboxes stay empty; the default selection is not silently filled in). The page shows the
+  provider, base URL, model, page count and the approximate unit-JSON and image bytes
+  prominently, the fixed instruction once, and per page its PDF page number, its sizes and links
+  to the exact image and unit JSON that would be sent. A source without exclusions states "No
+  exclusion is recorded for this source: every page image is sent as it is" with a checkbox: the
+  preview is not built until it is ticked (`confirmed=yes` in the query), and the Send form
+  carries the confirmation again as a required checkbox. With no key or no model, the page links
+  to `/admin/reviewer` instead of the form. The Send form posts the binding hash, the page ids
+  and the CSRF token. A refused selection or preview re-renders the page at 422 with the fixed
+  message and the fresh state.
+- `GET …/reviewer/pages/{page}/image` — one page's image exactly as it would be sent
+  (`payload::page_payload`), `image/png` with `Cache-Control: no-store`.
+- `GET …/reviewer/pages/{page}/units` — one page's unit JSON exactly as sent, `application/json`
+  with `no-store` (served as JSON, never HTML).
+- `POST …/reviewer/send` — `job::Manager::start(source, pages, hash, confirmed, recheck)`, the
+  recheck running inside the job task's row-insert transaction. Success redirects (303) to the
+  job page; a hash mismatch, a binding error or a refused selection re-renders the preview at
+  422 with the fixed message, so the owner sees the fresh preview, and the one-at-a-time
+  refusal ("a review job is already running", "save or discard the previous review first") comes
+  with a link to the job page whatever the blocking job's source (the job page redirects to its
+  own source).
+- `GET …/reviewer/job` — the current job from `progress()`: its state, reason, done/total and each
+  page's state and fixed failure, never findings text or raw provider data. While the job runs
+  with a live task behind it (`Manager::is_live`), the page carries a
+  `<meta http-equiv="refresh" content="2">`, a reload link and a cancel form; when the job has
+  ended, save and discard forms; when its row says `running` but no task is live behind it
+  (stuck), the discard form only — which `discard` settles as orphaned — and no refresh. A job
+  of another source is not shown under this source: the page redirects (303) to its own source's
+  job page.
+- `POST …/reviewer/job/cancel`, `…/save`, `…/discard` — each carries the job id; an id that is not
+  the current job, or whose current job is another source's, is refused and nothing changes.
+  Cancel passes the id to `Manager::cancel(id)`; save and discard pass the session recheck into
+  `Manager::save`/`Manager::discard`. Cancel and discard redirect to the job page; save redirects
+  to `/admin/materials/sources/{id}/review?report={id}` (the existing review screen), which
+  announces the stored report after checking it against the database, or to
+  `…/review?saved=none` when no page succeeded — the notice is worded neutrally ("No suggestion
+  report is attached to this notice."), because a hand-made `saved=none` link cannot be told
+  from a real one.
+
+`/admin/materials/sources/{id}` links to the preview, and to the job page while a job exists for
+the source. Tests: `src/campaigns/source_reviewer_route_tests.rs` — ownership and exact 403 on
+a missing or wrong CSRF token on every POST with nothing written, the session recheck inside the
+send/save/discard write transactions, wrong-source page and job ids and stale ids, the exclusion
+confirmation, a stale binding hash, one job at a time (running and unsaved) with the link to the
+current job whatever its source, two concurrent sends, cancel by id, cancel during a send then
+save, the first-200 default batch and the next-batch link on a large source, a stuck `running`
+row, a malformed selection leaving the forms empty, `saved=none`, the body limits, no key
+substring or provider error body in any response, and escaping of model names and page labels.
 
 ### What rig 0.47.1 sends, per provider (reference facts)
 

@@ -72,6 +72,8 @@ mod registry_tests;
 mod reviewer_admin_tests;
 #[path = "script_tests.rs"]
 mod script_tests;
+#[path = "source_reviewer_route_tests.rs"]
+mod source_reviewer_route_tests;
 #[path = "suggest_tests.rs"]
 mod suggest_tests;
 #[path = "unit_tests.rs"]

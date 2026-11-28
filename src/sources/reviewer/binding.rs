@@ -2,8 +2,11 @@
 //! page's payload hash and one hash over the settings (provider, base URL, model, key identity —
 //! never the key bytes), the source's bundle hash and every page's payload hash. "Send" carries
 //! that hash and the server rebuilds everything through [`confirm`] and refuses a mismatch.
-//! The default page selection is the pages that are not complete. A source without exclusion
-//! regions cannot be sent unless the caller passes the no-exclusion confirmation.
+//! The default page selection is the first [`SELECTION_LIMIT`] incomplete pages in PDF order
+//! (the preview and the send's confirmation rebuild every selected page inside one request's
+//! deadline, so the batch is bounded; the page offers a next-batch link for the rest). A source
+//! without exclusion regions cannot be sent unless the caller passes the no-exclusion
+//! confirmation.
 //!
 //! The preview reads the settings, the bundle, the exclusions and the raw JSON once, under the
 //! store lock ([`read_preview`]); then, per page, that page's row (its stored PNG) in its own
@@ -19,7 +22,7 @@ use super::{
     settings::Settings,
 };
 use crate::{AppError, Store};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,7 +31,7 @@ use std::sync::Arc;
 pub use crate::sources::region::ExclusionBox;
 
 /// Where a source's exclusion regions come from, by one-based PDF page.
-pub trait SourceExclusions: Send + Sync {
+pub(crate) trait SourceExclusions: Send + Sync {
     /// The source's exclusion boxes by PDF page.
     ///
     /// # Errors
@@ -43,7 +46,7 @@ pub trait SourceExclusions: Send + Sync {
 /// The shipped lookup: imported (bundle) sources carry no exclusion regions today (SRC-13 —
 /// exclusions exist only on staged uploads, `source_upload_exclusions`; source-level ones arrive
 /// with route A step 4c), so this is empty until that step lands.
-pub struct NoSourceExclusions;
+pub(crate) struct NoSourceExclusions;
 
 impl SourceExclusions for NoSourceExclusions {
     fn of(
@@ -59,7 +62,7 @@ impl SourceExclusions for NoSourceExclusions {
 /// bytes. The image and unit JSON are rebuilt when the page is sent (the job rebuilds each page
 /// just before its send) or on demand through [`payload::page_payload`].
 #[derive(Clone, Debug)]
-pub struct PreviewPage {
+pub(crate) struct PreviewPage {
     pub page_id: i64,
     pub pdf_page: i64,
     /// The page's payload hash: SHA-256 over exactly the bytes that go out.
@@ -73,7 +76,7 @@ pub struct PreviewPage {
 /// The preview: each selected page's hash and sizes, the source's hashes and the binding hash.
 /// It holds no page's image.
 #[derive(Clone, Debug)]
-pub struct Preview {
+pub(crate) struct Preview {
     pub source: i64,
     pub provider: Provider,
     /// The base URL the job will send to (stored on the job's rows at start, so the report
@@ -126,20 +129,73 @@ pub(crate) fn binding_hash(
     hex::encode(hasher.finalize())
 }
 
-/// The default page selection: the source's pages that are not complete, in page order.
+/// The selection limit: the most pages one preview or send may select. The default
+/// selection's batch is the same size, so the default never trips the explicit bound (the
+/// preview and the send's confirmation rebuild every selected page inside one request's
+/// deadline, which is why the count is bounded at all).
+pub(crate) const SELECTION_LIMIT: usize = 200;
+
+/// The default page selection's batch: the incomplete pages after PDF page `after`, at most
+/// [`SELECTION_LIMIT`] of them in PDF order.
+#[derive(Debug)]
+pub(crate) struct DefaultBatch {
+    /// The batch's page row ids, in PDF order.
+    pub pages: Vec<i64>,
+    /// The last selected page's PDF page, when the batch is not empty.
+    pub last_pdf_page: Option<i64>,
+    /// The source's total count of incomplete pages.
+    pub incomplete_total: i64,
+    /// Whether further incomplete pages follow the last selected one (a next batch exists).
+    pub has_more: bool,
+}
+
+/// The default page selection: the first [`SELECTION_LIMIT`] incomplete pages after PDF page
+/// `after` (0 for the first batch), in PDF order, with the source's total incomplete-page count
+/// and whether a next batch follows. The batch is bounded because the preview and the send's
+/// confirmation rebuild every selected page inside one request's deadline.
 ///
 /// # Errors
 /// A database failure.
-pub fn default_pages(db: &Connection, source: i64) -> Result<Vec<i64>, AppError> {
-    let mut pages = Vec::new();
-    let mut query = db.prepare(
-        "SELECT id FROM source_pages WHERE source_id=?1 AND complete=0 ORDER BY pdf_page",
+pub(crate) fn default_pages(
+    db: &Connection,
+    source: i64,
+    after: i64,
+) -> Result<DefaultBatch, AppError> {
+    let incomplete_total: i64 = db.query_row(
+        "SELECT count(*) FROM source_pages WHERE source_id=?1 AND complete=0",
+        [source],
+        |row| row.get(0),
     )?;
-    let rows = query.query_map([source], |row| row.get(0))?;
+    let limit = i64::try_from(SELECTION_LIMIT).unwrap_or(i64::MAX);
+    let mut query = db.prepare(
+        "SELECT id,pdf_page FROM source_pages
+         WHERE source_id=?1 AND complete=0 AND pdf_page>?2 ORDER BY pdf_page LIMIT ?3",
+    )?;
+    let rows = query.query_map(params![source, after, limit], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    let mut pages = Vec::new();
+    let mut last_pdf_page = None;
     for row in rows {
-        pages.push(row?);
+        let (id, pdf_page) = row?;
+        pages.push(id);
+        last_pdf_page = Some(pdf_page);
     }
-    Ok(pages)
+    drop(query);
+    let has_more = match last_pdf_page {
+        Some(last) => db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM source_pages WHERE source_id=?1 AND complete=0 AND pdf_page>?2)",
+            params![source, last],
+            |row| row.get::<_, bool>(0),
+        )?,
+        None => false,
+    };
+    Ok(DefaultBatch {
+        pages,
+        last_pdf_page,
+        incomplete_total,
+        has_more,
+    })
 }
 
 /// Everything the preview reads under the store lock, once: the settings, the source's hashes,
@@ -233,7 +289,7 @@ pub(crate) fn read_preview(
 /// # Errors
 /// No key identity, no pages selected, a duplicate page, a page outside the source, a source
 /// without exclusions without the caller's confirmation, or a payload that cannot be built.
-pub async fn preview(
+pub(crate) async fn preview(
     store: &Store,
     key: &KeyIdentity,
     source: i64,
@@ -297,7 +353,7 @@ pub async fn preview(
 ///
 /// # Errors
 /// As [`preview`], or a hash mismatch.
-pub async fn confirm(
+pub(crate) async fn confirm(
     store: &Store,
     key: &KeyIdentity,
     source: i64,

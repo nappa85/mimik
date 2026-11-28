@@ -13,6 +13,7 @@ pub(crate) mod nav;
 mod persistence;
 mod reviewer;
 mod rulesets;
+mod source_reviewer;
 #[cfg(target_os = "linux")]
 mod uploads;
 #[cfg(all(test, target_os = "linux"))]
@@ -214,7 +215,8 @@ fn router_with_sessions(
         .merge(assistant::routes())
         .merge(materials::routes())
         .merge(rulesets::routes())
-        .merge(reviewer::routes());
+        .merge(reviewer::routes())
+        .merge(source_reviewer::routes());
     #[cfg(target_os = "linux")]
     let router = router.merge(uploads::routes());
     router
@@ -260,6 +262,39 @@ fn test_deadline(request: &Request) -> Option<Duration> {
     seconds.parse().ok().map(Duration::from_secs)
 }
 
+/// Whether `path` is one of the API reviewer's payload-rebuilding routes, by exact path shape:
+/// the preview `/admin/materials/sources/{id}/reviewer`, the send `…/reviewer/send`, and one
+/// page's image or unit JSON `…/reviewer/pages/{page}/image|units`. The job page and the job
+/// actions rebuild no page and keep the ordinary deadline.
+fn reviewer_payload_route(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/admin/materials/sources/") else {
+        return false;
+    };
+    let mut segments = rest.split('/');
+    let Some(id) = segments.next() else {
+        return false;
+    };
+    if id.is_empty() {
+        return false;
+    }
+    if !matches!(segments.next(), Some("reviewer")) {
+        return false;
+    }
+    match segments.next() {
+        // The preview itself.
+        None => true,
+        Some("send") => segments.next().is_none(),
+        Some("pages") => {
+            let page = segments.next();
+            let kind = segments.next();
+            page.is_some_and(|page| !page.is_empty())
+                && matches!(kind, Some("image" | "units"))
+                && segments.next().is_none()
+        }
+        _ => false,
+    }
+}
+
 async fn boundary(request: Request, next: Next) -> Response {
     // The upload stream has its own idle and total deadlines. Other requests keep
     // the short authentication-boundary deadline.
@@ -271,6 +306,13 @@ async fn boundary(request: Request, next: Next) -> Response {
     {
         // The first upload-related read may run the confined 30-second probe.
         Duration::from_secs(35)
+    } else if reviewer_payload_route(request.uri().path()) {
+        // The API reviewer's preview, per-page image and unit JSON, and send routes rebuild
+        // every selected page's bounded payload inside one request's deadline (the send's
+        // confirmation rebuilds them all again), so exactly these routes — by path shape, not
+        // every path containing `/reviewer` — get a longer deadline than the ordinary five
+        // seconds. The job itself runs as a task, outside any request deadline.
+        Duration::from_secs(600)
     } else {
         Duration::from_secs(5)
     };

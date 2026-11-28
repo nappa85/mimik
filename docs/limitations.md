@@ -276,6 +276,7 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
   log test (`src/sources/reviewer/log_tests.rs`) captures a whole `review_page` call at TRACE
   (events and span fields alike) and asserts that no 8-character substring of the key appears
   in anything captured.
+- **L-SRC-14** [API reviewer] A session revoked after a review job's rows are inserted does not stop the running job: it keeps sending its remaining pages (the write recheck guards the start, save and discard writes, not the sends).
 - **C8** [sources] Page dimensions live only in `prepared_json`, so every region crop scans up to 24 MiB. Store them as columns.
 - **C10** [sources] Import validates polygon bounds but not degeneracy or point order; the crop rejects only zero-area rectangles.
 - **L-REG-1** [sources] Region previews reject cICP, mDCV and cLLI and reduce 16-bit to 8-bit; the 512 MiB per-job figure is unmeasured.

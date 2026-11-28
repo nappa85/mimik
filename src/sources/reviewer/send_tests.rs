@@ -265,6 +265,12 @@ fn no_exclusions() -> Arc<TestExclusions> {
     Arc::new(TestExclusions(Mutex::new(BTreeMap::new())))
 }
 
+/// The no-op write recheck the backend's own tests pass into the manager's writes (the routes
+/// pass the session recheck).
+fn noop_recheck() -> job::WriteRecheck {
+    Arc::new(|_| Ok(()))
+}
+
 /// The page a request carries, read from the Mistral-shaped request body's text part.
 fn requested_page(seen: &Seen) -> i64 {
     let body: Value = serde_json::from_slice(&seen.body).unwrap();
@@ -624,12 +630,14 @@ async fn confirm_rebuilds_and_refuses_every_mismatch() {
     .await
     .unwrap();
     assert_eq!(confirmed.hash, preview.hash);
-    // The default selection is the pages that are not complete.
+    // The default selection is the first batch of the pages that are not complete.
     let default = store
-        .run(move |db| binding::default_pages(db, source))
+        .run(move |db| binding::default_pages(db, source, 0))
         .await
         .unwrap();
-    assert_eq!(default, pages);
+    assert_eq!(default.pages, pages);
+    assert_eq!(default.incomplete_total, 2);
+    assert!(!default.has_more);
 
     // A wrong hash is refused.
     let wrong = confirm_of(
@@ -805,7 +813,14 @@ async fn run_job_over_hub(
         .await
         .unwrap();
     let job_id = manager
-        .start_with_reviewer(reviewer, source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            reviewer,
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     (manager, job_id)
@@ -859,7 +874,7 @@ async fn job_runs_pages_in_order_and_saves_one_v2_report() {
 
     // Saving builds one v2 report of the succeeded pages and deletes the rows.
     let summary = manager
-        .save(job_id)
+        .save(job_id, noop_recheck())
         .await
         .unwrap()
         .expect("a report is saved");
@@ -947,19 +962,26 @@ async fn only_one_job_runs_at_a_time() {
         .await
         .unwrap();
     let refused = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await;
     let error = refused.unwrap_err().to_string();
     assert!(error.contains("already running"), "{error}");
     // Cancel, wait for the end, discard the cancelled job's rows, then a new job can start.
-    assert!(manager.cancel().await);
+    assert!(manager.cancel(job_id).await);
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "cancelled");
     assert!(
         progress.pages.iter().all(|p| p.page_state == "cancelled"),
         "{progress:?}"
     );
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
     hub.respond(good_reply);
     let (_manager2, job_id2) = run_job_over_hub(
         &store,
@@ -1002,7 +1024,7 @@ async fn cancel_during_a_page_keeps_nothing_and_saves_no_report() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(manager.cancel().await);
+    assert!(manager.cancel(job_id).await);
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "cancelled", "{progress:?}");
     assert!(
@@ -1010,7 +1032,7 @@ async fn cancel_during_a_page_keeps_nothing_and_saves_no_report() {
         "{progress:?}"
     );
     // No page succeeded: saving stores no report and deletes the rows.
-    let saved = manager.save(job_id).await.unwrap();
+    let saved = manager.save(job_id, noop_recheck()).await.unwrap();
     assert!(saved.is_none(), "no succeeded page, no report");
     assert!(manager.progress().await.unwrap().is_none());
     let reports: i64 = q(&store, move |db| {
@@ -1063,7 +1085,7 @@ async fn a_429_with_retry_after_is_retried_once_within_the_page() {
     assert_eq!(progress.pages[0].page_state, "succeeded");
     assert_eq!(*calls.lock().unwrap(), 2, "one retry on the 429");
     assert_eq!(hub.requests().len(), 2);
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
     assert!(manager.progress().await.unwrap().is_none());
 }
 
@@ -1120,7 +1142,13 @@ async fn other_failures_fail_the_page_with_the_fixed_message() {
         "the provider body is never stored: {rows}"
     );
     // Nothing succeeded: no report, rows deleted on save.
-    assert!(manager.save(job_id).await.unwrap().is_none());
+    assert!(
+        manager
+            .save(job_id, noop_recheck())
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(manager.progress().await.unwrap().is_none());
 }
 
@@ -1178,7 +1206,7 @@ async fn the_issue_cap_fails_the_later_pages_with_report_full() {
         "{progress:?}"
     );
     // Saving keeps the succeeded page's 5,000 issues (the cap is 5,000, not below it).
-    let summary = manager.save(job_id).await.unwrap().unwrap();
+    let summary = manager.save(job_id, noop_recheck()).await.unwrap().unwrap();
     assert_eq!(summary.counts.get("note"), Some(&5000));
 }
 
@@ -1200,7 +1228,14 @@ async fn an_exclusion_change_mid_job_fails_that_page_only() {
         .await
         .unwrap();
     let _job_id = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
@@ -1299,7 +1334,7 @@ async fn startup_marks_a_running_job_interrupted_and_keeps_its_succeeded_pages()
     // pending or running.
     assert_eq!(progress.pages[1].page_state, "cancelled");
     // Its succeeded page can still be saved as a report.
-    let summary = manager.save(job_id).await.unwrap().unwrap();
+    let summary = manager.save(job_id, noop_recheck()).await.unwrap().unwrap();
     assert_eq!(summary.counts.get("correction"), Some(&1));
     let origin: String = q(&store, move |db| {
         db.query_row(
@@ -1354,7 +1389,7 @@ async fn a_saved_report_names_its_page_payload_hashes() {
     for (pdf_page, hash) in &expected {
         assert_eq!(artifacts[&format!("page-{pdf_page}.payload")], *hash);
     }
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
 }
 
 /// The image the request carries is the payload's (downscaled) image, exactly once as base64.
@@ -1477,7 +1512,7 @@ async fn a_correction_on_a_non_unit_block_id_becomes_a_note_and_the_page_succeed
     assert_eq!(findings["issues"][1]["action"], "correction", "{findings}");
     // The saved report counts one note and one correction.
     let summary = manager
-        .save(job_id)
+        .save(job_id, noop_recheck())
         .await
         .unwrap()
         .expect("the page succeeded, so a report is saved");
@@ -1517,7 +1552,14 @@ async fn pages_selected_in_reverse_order_run_in_page_order_and_save() {
         "the preview lists the selected pages in page order whatever the caller's order"
     );
     let job_id = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &reversed, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &reversed,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
@@ -1536,7 +1578,7 @@ async fn pages_selected_in_reverse_order_run_in_page_order_and_save() {
     assert_eq!(requested_page(&requests[1]), 2);
     // And the job saves.
     let summary = manager
-        .save(job_id)
+        .save(job_id, noop_recheck())
         .await
         .unwrap()
         .expect("the reversed selection saves");
@@ -1560,7 +1602,14 @@ async fn a_panicking_job_ends_failed_and_a_new_job_can_start() {
         .await
         .unwrap();
     let job_id = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
@@ -1580,18 +1629,25 @@ async fn a_panicking_job_ends_failed_and_a_new_job_can_start() {
     // No request went out for the panicked page.
     assert!(hub.requests().is_empty());
     // The rows go, then the slot is free: a new job starts on the same manager and runs.
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
     let preview = preview_of(&store, source, &pages, no_exclusions(), true)
         .await
         .unwrap();
     let job_id2 = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "succeeded", "{progress:?}");
     assert_eq!(progress.id, job_id2);
-    manager.discard(job_id2).await.unwrap();
+    manager.discard(job_id2, noop_recheck()).await.unwrap();
 }
 
 /// `start` refuses while any job's rows still exist — not only while a task runs: a finished
@@ -1618,23 +1674,37 @@ async fn start_refuses_while_a_finished_unsaved_job_still_has_rows() {
         .await
         .unwrap();
     let refused = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await;
     let error = refused.unwrap_err().to_string();
     assert!(error.contains("previous review"), "{error}");
     // Saving the previous review frees the start again.
-    manager.save(job_id).await.unwrap();
+    manager.save(job_id, noop_recheck()).await.unwrap();
     let preview = preview_of(&store, source, &pages, no_exclusions(), true)
         .await
         .unwrap();
     let job_id2 = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "succeeded", "{progress:?}");
     assert_eq!(progress.id, job_id2);
-    manager.discard(job_id2).await.unwrap();
+    manager.discard(job_id2, noop_recheck()).await.unwrap();
 }
 
 /// The key rotating and the settings changing after a job do not lose its succeeded pages:
@@ -1700,7 +1770,7 @@ async fn a_rotated_key_and_changed_settings_do_not_lose_the_succeeded_pages() {
     assert_eq!(report.1.requested_model.as_deref(), Some(MODEL));
     // Saving still works, and the report's origin names the job's model, not the new one.
     let summary = manager
-        .save(job_id)
+        .save(job_id, noop_recheck())
         .await
         .unwrap()
         .expect("the report is saved after the key rotated");
@@ -1835,21 +1905,28 @@ async fn an_orphaned_running_job_can_be_discarded_and_a_new_job_can_start() {
     assert_eq!(progress.state, "running", "{progress:?}");
     assert!(progress.pages.iter().all(|p| p.page_state == "pending"));
     // Discard accepts the orphaned running row (no task is behind it) and deletes it.
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
     assert!(manager.progress().await.unwrap().is_none());
     // A new job can start on the same manager and runs to its end.
     let preview = preview_of(&store, source, &pages, no_exclusions(), true)
         .await
         .unwrap();
     let job_id2 = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "succeeded", "{progress:?}");
     assert_eq!(progress.id, job_id2);
     assert!(job_id2 > job_id, "job ids are never reused after a delete");
-    manager.discard(job_id2).await.unwrap();
+    manager.discard(job_id2, noop_recheck()).await.unwrap();
 }
 
 /// Saving twice cannot store two reports: the report's `created_at` — and so its digest — comes
@@ -1895,7 +1972,7 @@ async fn saving_twice_cannot_store_two_reports() {
     assert!(!first.repeat);
     // Saving the job now — its rows are still there — imports the same digest: a repeat, one
     // report only, and the rows go with the save.
-    let second = manager.save(job_id).await.unwrap().unwrap();
+    let second = manager.save(job_id, noop_recheck()).await.unwrap().unwrap();
     assert!(second.repeat, "the same job's report is a repeat");
     let reports: i64 = q(&store, move |db| {
         db.query_row(
@@ -1955,7 +2032,14 @@ async fn a_start_with_no_settings_row_uses_the_default_provider_and_base_url() {
     // Before the fix the start was refused here: the default base URL ("https://api.mistral.ai")
     // never matched the reviewer's Url ("https://api.mistral.ai/").
     let job_id = manager
-        .start_with_reviewer(reviewer, source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            reviewer,
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
@@ -2003,7 +2087,7 @@ async fn a_discard_between_the_insert_and_the_slot_fill_refuses_and_the_job_runs
         let hash = preview.hash.clone();
         async move {
             manager
-                .start_with_reviewer(reviewer, source, &pages, &hash, true)
+                .start_with_reviewer(reviewer, source, &pages, &hash, true, noop_recheck())
                 .await
         }
     });
@@ -2031,7 +2115,7 @@ async fn a_discard_between_the_insert_and_the_slot_fill_refuses_and_the_job_runs
     // The discard in the window: it must refuse (or wait) and never delete this job.
     let discard = tokio::spawn({
         let manager = manager.clone();
-        async move { manager.discard(job_id).await }
+        async move { manager.discard(job_id, noop_recheck()).await }
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
     release_tx.send(()).unwrap();
@@ -2241,7 +2325,7 @@ async fn a_bundle_change_after_the_job_refuses_the_save_and_the_report_uses_the_
     .await;
     // `save` refuses: the only recheck at save time is the bundle binding against the
     // source's current bundle.
-    let refused = manager.save(job_id).await;
+    let refused = manager.save(job_id, noop_recheck()).await;
     let error = refused.unwrap_err().to_string();
     assert!(error.contains("binding"), "{error}");
     // The failed save rolled back: the job's rows are still there.
@@ -2293,7 +2377,7 @@ async fn a_returned_model_over_200_bytes_or_with_a_nul_is_stored_bounded() {
         };
         assert_eq!(stored, expected, "model {model:?}");
         assert!(stored.len() <= 200 && !stored.contains('\0'));
-        manager.discard(job_id).await.unwrap();
+        manager.discard(job_id, noop_recheck()).await.unwrap();
     }
 }
 
@@ -2381,7 +2465,7 @@ async fn re_serialized_findings_over_the_4_mib_bound_fail_only_that_page_with_re
     assert_eq!(hub.requests().len(), 2);
     // Saving keeps the unaffected page only.
     let summary = manager
-        .save(job_id)
+        .save(job_id, noop_recheck())
         .await
         .unwrap()
         .expect("the other page succeeded, so a report is saved");
@@ -2415,7 +2499,7 @@ async fn a_raw_json_failure_at_job_start_settles_the_job_source_unreadable() {
         let hash = preview.hash.clone();
         async move {
             manager
-                .start_with_reviewer(reviewer, source, &pages, &hash, true)
+                .start_with_reviewer(reviewer, source, &pages, &hash, true, noop_recheck())
                 .await
         }
     });
@@ -2447,7 +2531,7 @@ async fn a_raw_json_failure_at_job_start_settles_the_job_source_unreadable() {
         "{progress:?}"
     );
     assert!(hub.requests().is_empty(), "no page was sent");
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
 }
 
 /// The settings race in `begin`: a reviewer whose model or base URL differs from the confirmed
@@ -2472,6 +2556,7 @@ async fn a_reviewer_whose_model_or_base_url_differs_from_the_confirmed_preview_i
             &pages,
             &preview.hash,
             true,
+            noop_recheck(),
         )
         .await;
     let error = refused.unwrap_err().to_string();
@@ -2484,6 +2569,7 @@ async fn a_reviewer_whose_model_or_base_url_differs_from_the_confirmed_preview_i
             &pages,
             &preview.hash,
             true,
+            noop_recheck(),
         )
         .await;
     let error = refused.unwrap_err().to_string();
@@ -2492,13 +2578,20 @@ async fn a_reviewer_whose_model_or_base_url_differs_from_the_confirmed_preview_i
     assert!(manager.progress().await.unwrap().is_none());
     // The matching reviewer still starts.
     let job_id = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "succeeded", "{progress:?}");
     assert_eq!(progress.id, job_id);
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
 }
 
 /// `settle_job`'s retry: with the test hook failing the first settle once, the job still
@@ -2518,7 +2611,14 @@ async fn a_failed_first_settle_is_retried_and_the_job_settles_and_the_slot_is_re
         .await
         .unwrap();
     let job_id = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
@@ -2534,16 +2634,344 @@ async fn a_failed_first_settle_is_retried_and_the_job_settles_and_the_slot_is_re
         "{progress:?}"
     );
     // The slot is released: after the rows are discarded, a new job starts on the same manager.
-    manager.discard(job_id).await.unwrap();
+    manager.discard(job_id, noop_recheck()).await.unwrap();
     let preview = preview_of(&store, source, &pages, no_exclusions(), true)
         .await
         .unwrap();
     let job_id2 = manager
-        .start_with_reviewer(test_reviewer(&hub), source, &pages, &preview.hash, true)
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
         .await
         .unwrap();
     let progress = wait_done(&manager).await;
     assert_eq!(progress.state, "succeeded", "{progress:?}");
     assert_eq!(progress.id, job_id2);
-    manager.discard(job_id2).await.unwrap();
+    manager.discard(job_id2, noop_recheck()).await.unwrap();
+}
+
+/// `cancel(id)` cancels only the job with that id, compared with the running slot under the
+/// control lock: a job that ended and a new one that started between the check and the cancel
+/// is not cancelled by the old id.
+#[tokio::test]
+async fn cancel_by_id_only_cancels_that_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, source, pages) = store_with_source(dir.path(), false).await;
+    let hub = FakeHub::start(&[HOST], |_| Reply::Stall {
+        status: 200,
+        headers: vec![("content-type", "application/json".into())],
+        first: Vec::new(),
+        declared: None,
+    })
+    .await;
+    configure(&store, hub.addr.port()).await;
+    let manager = Manager::with_exclusions(store.clone(), no_exclusions())
+        .await
+        .unwrap();
+    let preview = preview_of(&store, source, &pages, no_exclusions(), true)
+        .await
+        .unwrap();
+    let first = manager
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
+        .await
+        .unwrap();
+    assert!(manager.cancel(first).await, "the running job is cancelled");
+    let progress = wait_done(&manager).await;
+    assert_eq!(progress.state, "cancelled", "{progress:?}");
+    manager.discard(first, noop_recheck()).await.unwrap();
+    // A second job starts; the old id no longer cancels anything.
+    let preview = preview_of(&store, source, &pages, no_exclusions(), true)
+        .await
+        .unwrap();
+    let second = manager
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(second, first);
+    assert!(
+        !manager.cancel(first).await,
+        "the ended job's id cancels nothing"
+    );
+    let progress = manager.progress().await.unwrap().unwrap();
+    assert_eq!(progress.id, second);
+    assert_eq!(progress.state, "running", "the second job still runs");
+    assert!(manager.cancel(second).await, "the second job is cancelled");
+    let progress = wait_done(&manager).await;
+    assert_eq!(progress.state, "cancelled", "{progress:?}");
+    assert_eq!(progress.id, second);
+    manager.discard(second, noop_recheck()).await.unwrap();
+}
+
+// --------------------------------------------------------------------------- part 2c regression tests
+// (the slice (b) part 2c follow-up review's findings): each test below failed before its fix,
+// or locks in the behavior the review found missing.
+
+/// A reply that never completes, so a job stays running and can be held mid-read.
+fn stall_reply(_seen: &Seen) -> Reply {
+    Reply::Stall {
+        status: 200,
+        headers: vec![("content-type", "application/json".into())],
+        first: Vec::new(),
+        declared: None,
+    }
+}
+
+/// The job page's read (`progress_with_liveness`) holds the control lock across the progress
+/// read, so both readings come from the same moment: while the read is in flight (parked on the
+/// store lock), the control lock stays held and a separate liveness read waits for it. Before
+/// the fix the page read `progress()` and then `is_live()` as two separate steps, so the
+/// liveness read completed while the progress read was still in flight, and a `settle_job`
+/// landing between the two showed the finishing job as stuck.
+#[tokio::test]
+async fn the_job_page_read_holds_the_control_lock_across_the_progress_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, source, pages) = store_with_source(dir.path(), false).await;
+    let hub = FakeHub::start(&[HOST], stall_reply).await;
+    configure(&store, hub.addr.port()).await;
+    let manager = Manager::with_exclusions(store.clone(), no_exclusions())
+        .await
+        .unwrap();
+    let preview = preview_of(&store, source, &pages, no_exclusions(), true)
+        .await
+        .unwrap();
+    let job_id = manager
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
+        .await
+        .unwrap();
+    let progress = manager.progress().await.unwrap().unwrap();
+    assert_eq!(progress.state, "running", "{progress:?}");
+
+    // Hold the store lock from this test, so the page read parks inside it after taking the
+    // control lock.
+    let (held_tx, held_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let lock_store = store.clone();
+    let lock_task = tokio::spawn(async move {
+        lock_store
+            .run(move |_db| {
+                held_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                Ok(())
+            })
+            .await
+    });
+    tokio::task::spawn_blocking(move || held_rx.recv_timeout(Duration::from_secs(60)))
+        .await
+        .unwrap()
+        .unwrap();
+
+    // The page read: it takes the control lock, then parks on the held store lock.
+    let read_manager = manager.clone();
+    let read = tokio::spawn(async move { read_manager.progress_with_liveness().await });
+    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    // While the read is in flight, a separate liveness read must wait for the control lock the
+    // read holds (before the fix it completed at once).
+    let in_flight = tokio::time::timeout(Duration::from_millis(200), manager.is_live(job_id)).await;
+    assert!(
+        in_flight.is_err(),
+        "a separate liveness read completed while the page read was in flight: the page read does not hold the control lock"
+    );
+
+    // Release the store lock: the page read completes with both readings from the same moment.
+    release_tx.send(()).unwrap();
+    lock_task.await.unwrap().unwrap();
+    let (progress, live) = read.await.unwrap().unwrap().unwrap();
+    assert_eq!(progress.state, "running", "{progress:?}");
+    assert!(live, "the slot is filled while the job runs: {progress:?}");
+    assert!(manager.is_live(job_id).await);
+
+    assert!(manager.cancel(job_id).await);
+    let progress = wait_done(&manager).await;
+    assert_eq!(progress.state, "cancelled", "{progress:?}");
+    manager.discard(job_id, noop_recheck()).await.unwrap();
+}
+
+/// While `settle_job` is held between its row update and its slot clear, the job page's read
+/// must not show the finishing job as stuck: the rows are already settled and the slot is still
+/// filled, and `progress_with_liveness` reads both under the control lock, so both readings come
+/// from the same moment.
+#[tokio::test]
+async fn a_job_held_mid_settle_does_not_read_as_stuck() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, source, pages) = store_with_source(dir.path(), false).await;
+    let hub = FakeHub::start(&[HOST], good_reply).await;
+    configure(&store, hub.addr.port()).await;
+    let manager = Manager::with_exclusions(store.clone(), no_exclusions())
+        .await
+        .unwrap();
+    let (entered_tx, entered_rx) = tokio::sync::oneshot::channel::<()>();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    manager.arm_settle_hold(job::Hold {
+        entered: entered_tx,
+        release: release_rx,
+    });
+    let preview = preview_of(&store, source, &pages, no_exclusions(), true)
+        .await
+        .unwrap();
+    let job_id = manager
+        .start_with_reviewer(
+            test_reviewer(&hub),
+            source,
+            &pages,
+            &preview.hash,
+            true,
+            noop_recheck(),
+        )
+        .await
+        .unwrap();
+    // The job finishes; the settle parks between its row update and the slot clear.
+    entered_rx.await.unwrap();
+    // While the hold is set, the page's read is not stuck: the rows say the job has ended and the
+    // slot is still filled.
+    let (progress, live) = manager.progress_with_liveness().await.unwrap().unwrap();
+    assert_eq!(progress.state, "succeeded", "{progress:?}");
+    assert!(
+        live,
+        "the slot is still filled while the settle is held: {progress:?}"
+    );
+    assert!(
+        progress.state != "running" || live,
+        "a finishing job read as stuck: {progress:?}"
+    );
+    release_tx.send(()).unwrap();
+    // Wait until the settle has cleared the slot.
+    let mut cleared = false;
+    for _ in 0..600 {
+        if !manager.is_live(job_id).await {
+            cleared = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(cleared, "the settle did not clear the slot in time");
+    // Once the slot is cleared, the same read sees the ended job with no live task — still not
+    // stuck, because the state is no longer `running`.
+    let (progress, live) = manager.progress_with_liveness().await.unwrap().unwrap();
+    assert_eq!(progress.state, "succeeded", "{progress:?}");
+    assert!(!live);
+    assert!(
+        progress.state != "running" || live,
+        "a finishing job read as stuck: {progress:?}"
+    );
+    manager.discard(job_id, noop_recheck()).await.unwrap();
+}
+
+/// The test constructor `open_with_transport` creates a non-singleton manager and never touches
+/// the process-wide `MANAGER_OPEN` guard, so a route test whose stalled job keeps its manager
+/// alive until its test runtime is dropped cannot make another test's `open_with_transport`
+/// fail with `Conflict`. Production's `open` keeps the guard: a second `open` while one is
+/// alive is refused.
+#[tokio::test]
+async fn open_with_transport_managers_do_not_take_the_singleton_guard_but_open_does() {
+    let _lock = crate::auth::test_resource_lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _source, _pages) = store_with_source(dir.path(), false).await;
+    let transport = || Transport {
+        roots: Roots::Only(vec![]),
+        addresses: AddressPolicy::Any,
+        lookup: None,
+        overrides: HashMap::new(),
+        proxy: ProxyMode::Direct,
+        connect_timeout: Duration::from_secs(5),
+        read_timeout: None,
+        user_agent: "mimik-reviewer-send-test".to_owned(),
+    };
+    // Two test managers at once: before the fix the second `open_with_transport` got `Conflict`.
+    let first = Manager::open_with_transport(store.clone(), transport())
+        .await
+        .unwrap();
+    let second = Manager::open_with_transport(store.clone(), transport())
+        .await
+        .unwrap();
+    drop(first);
+    drop(second);
+    // Production's `open` still refuses a second manager while one is alive.
+    let third = Manager::open(store.clone()).await.unwrap();
+    let fourth = Manager::open(store.clone()).await;
+    assert!(
+        matches!(fourth, Err(crate::AppError::Conflict)),
+        "the second `open` must be refused"
+    );
+    drop(third);
+}
+
+/// `default_pages` propagates a database error from its `has_more` probe instead of reading it
+/// as "no next batch": the authorizer below denies the probe's read of `source_pages.pdf_page`
+/// (the probe is the only statement that reads `pdf_page` without reading `id`, unlike the
+/// batch query), the EXISTS query fails, and the error must come back.
+#[tokio::test]
+async fn default_pages_propagates_a_has_more_database_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, source, _pages) = store_with_source(dir.path(), false).await;
+    // Per-statement state: whether the statement being prepared has read `source_pages.id`.
+    let id_read = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sink = id_read.clone();
+    let result = store
+        .run(move |db| {
+            db.authorizer(Some(move |ctx: rusqlite::hooks::AuthContext<'_>| {
+                match ctx.action {
+                    rusqlite::hooks::AuthAction::Select => {
+                        sink.store(false, std::sync::atomic::Ordering::Release);
+                    }
+                    rusqlite::hooks::AuthAction::Read {
+                        table_name,
+                        column_name,
+                    } if table_name == "source_pages" && column_name == "id" => {
+                        sink.store(true, std::sync::atomic::Ordering::Release);
+                    }
+                    rusqlite::hooks::AuthAction::Read {
+                        table_name,
+                        column_name,
+                    } if table_name == "source_pages"
+                        && column_name == "pdf_page"
+                        && !sink.load(std::sync::atomic::Ordering::Acquire) =>
+                    {
+                        // A statement reading `pdf_page` without `id` is the `has_more` probe.
+                        return rusqlite::hooks::Authorization::Deny;
+                    }
+                    _ => {}
+                }
+                rusqlite::hooks::Authorization::Allow
+            }))
+            .unwrap();
+            let result = binding::default_pages(db, source, 0);
+            db.authorizer(
+                None::<fn(rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization>,
+            )
+            .unwrap();
+            result
+        })
+        .await;
+    assert!(
+        result.is_err(),
+        "the has_more probe's error must propagate, not become has_more=false: {result:?}"
+    );
 }

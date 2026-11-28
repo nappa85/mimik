@@ -98,7 +98,7 @@ pub(crate) enum KeyPageStatus {
 /// The key's identity for later binding (step 4's send hash): the file's change time plus a
 /// digest of the key. Held in memory only: never stored, never shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeyIdentity {
+pub(crate) struct KeyIdentity {
     pub changed_at: i64,
     pub changed_at_nsec: i64,
     pub digest: [u8; 32],
@@ -290,7 +290,7 @@ impl Secrets {
     ///
     /// # Errors
     /// As [`Secrets::read`].
-    pub fn identity(&self) -> Result<Option<KeyIdentity>, AppError> {
+    pub(crate) fn identity(&self) -> Result<Option<KeyIdentity>, AppError> {
         let Some((key, stat)) = self.read_with_stat()? else {
             return Ok(None);
         };
@@ -320,7 +320,7 @@ fn check_private(stat: &rustix::fs::Stat) -> Result<(), AppError> {
 ///
 /// # Errors
 /// As [`Secrets::read`].
-pub async fn key_identity(store: &crate::Store) -> Result<Option<KeyIdentity>, AppError> {
+pub(crate) async fn key_identity(store: &crate::Store) -> Result<Option<KeyIdentity>, AppError> {
     let secrets = store.secrets().clone();
     tokio::task::spawn_blocking(move || secrets.identity())
         .await
