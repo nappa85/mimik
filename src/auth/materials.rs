@@ -263,6 +263,8 @@ struct Pages {
     message: String,
     rationale: String,
     after: i64,
+    /// A reviewer job exists for this source (its id), for the link to the job page.
+    reviewer_job: Option<i64>,
 }
 async fn pages(
     State(state): State<AuthState>,
@@ -277,6 +279,16 @@ async fn pages(
         .material_primary_pages(auth, id, c.after)
         .await
         .map_err(|e| error(&e))?;
+    // The API reviewer's current job, when it is this source's, for the link to its job page.
+    let reviewer_job = match &state.options.reviewer {
+        Some(manager) => manager
+            .progress()
+            .await
+            .map_err(|e| error(&e))?
+            .filter(|progress| progress.source == id)
+            .map(|progress| progress.id),
+        None => None,
+    };
     html(&Pages {
         nav: nav(),
         source: id,
@@ -286,7 +298,19 @@ async fn pages(
         message: String::new(),
         rationale: String::new(),
         after: c.after,
+        reviewer_job,
     })
+}
+
+/// The review list's cursor: the window, an optional suggestion report the API reviewer just
+/// stored (checked before it is announced) and the `saved=none` flag of a save that stored no
+/// report.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct ReviewCursor {
+    after: i64,
+    report: Option<i64>,
+    saved: Option<String>,
 }
 
 #[derive(Template)]
@@ -295,12 +319,15 @@ struct ReviewListPage {
     nav: super::nav::Nav,
     source: i64,
     list: crate::sources::materials::ReviewList,
+    /// The notice of a reviewer save (`saved=none`: no report is stored; the wording is neutral
+    /// because the flag is forgeable by a hand-made link).
+    notice: String,
 }
 async fn review_list(
     State(state): State<AuthState>,
     session: Session,
     Path(id): Path<i64>,
-    Query(c): Query<Cursor>,
+    Query(c): Query<ReviewCursor>,
 ) -> AuthResult {
     let auth = owner_auth(&state, &session).await?;
     let list = state
@@ -309,10 +336,20 @@ async fn review_list(
         .material_review_list(auth, id, c.after)
         .await
         .map_err(|e| error(&e))?;
+    // A hand-made link must not claim a save that did not happen: the report is checked against
+    // the source before it is announced, and `saved=none` is worded neutrally (it can be forged).
+    let notice = match (c.report, c.saved.as_deref()) {
+        (Some(report), _) => super::source_reviewer::report_notice(&state, id, report)
+            .await?
+            .unwrap_or_default(),
+        (None, Some("none")) => "No suggestion report is attached to this notice.".to_owned(),
+        (None, _) => String::new(),
+    };
     html(&ReviewListPage {
         nav: nav(),
         source: id,
         list,
+        notice,
     })
 }
 
@@ -402,6 +439,7 @@ async fn primary_pages(
                 message: e.to_string(),
                 rationale,
                 after,
+                reviewer_job: None,
             })?;
             *response.status_mut() = error(&e);
             response.extensions_mut().insert(TrustedDraft);

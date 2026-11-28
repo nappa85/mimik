@@ -412,6 +412,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.assistant.on {
         options.assistant = Some(assistant(&args, &data_dir(&path)?, &store).await?);
     }
+    // The API reviewer's job manager: one job at a time, opened once; a job that was running
+    // is marked interrupted here, its succeeded pages stay and can still be saved as a report.
+    options.reviewer = Some(mimik::sources::reviewer::job::Manager::open(store.clone()).await?);
     #[cfg(target_os = "linux")]
     if auth {
         let upload_store = store.clone();

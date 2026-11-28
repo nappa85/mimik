@@ -1,0 +1,38 @@
+{% extends "material_base.html" %}
+{% block title %}API review preview · Mimik{% endblock %}
+{% block content %}
+<a href="/admin/materials/sources/{{ source }}">← Selected pages</a>
+<h1>Source #{{ source }} — API review preview</h1>
+<p>Send the chosen pages of this source to the configured model with your API key. The findings come back as a suggestion report you decide on one by one; nothing is accepted automatically.</p>
+{% if !message.is_empty() %}<p class="form-error" role="alert">{{ message }}</p>{% endif %}
+{% if !configured %}
+<p class="panel">The reviewer is not configured: set the API key and the model on the <a href="/admin/reviewer">reviewer settings page</a> first.</p>
+{% else %}
+{% if let Some(preview) = preview %}
+<section class="panel"><h2>What would be sent</h2>
+<p><strong>{{ preview.page_count }} page(s)</strong> — about <strong>{{ preview.text_bytes }} bytes</strong> of unit JSON and <strong>{{ preview.image_bytes }} bytes</strong> of page images — to <strong>{{ preview.provider.label() }}</strong> at <strong>{{ preview.endpoint }}</strong>, model <strong>{{ preview.requested_model }}</strong>.</p>
+</section>
+<details class="panel"><summary>The fixed instruction sent with every page</summary><pre>{{ instruction }}</pre></details>
+{% if !has_exclusions %}<p>No exclusion is recorded for this source: every page image is sent as it is.</p>{% endif %}
+<ul>{% for page in preview.pages %}<li>PDF page {{ page.pdf_page }} (page #{{ page.page_id }}): {{ page.text_bytes }} bytes of unit JSON, {{ page.image_bytes }} bytes of image — <a href="/admin/materials/sources/{{ source }}/reviewer/pages/{{ page.page_id }}/image">image as sent</a> · <a href="/admin/materials/sources/{{ source }}/reviewer/pages/{{ page.page_id }}/units">unit JSON as sent</a></li>{% endfor %}</ul>
+<form method="post" action="/admin/materials/sources/{{ source }}/reviewer/send"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="hash" value="{{ preview.hash }}"><input type="hidden" name="pages" value="{{ selection_field }}">
+{% if !has_exclusions %}<label><input type="checkbox" name="confirm" value="yes" required> No exclusion is recorded for this source: every page image is sent as it is.</label>
+{% endif %}<button>Send the selected pages</button></form>
+{% else if !confirmed && !has_exclusions %}
+<p>No exclusion is recorded for this source: every page image is sent as it is. Tick the confirmation below to build the preview.</p>
+{% endif %}
+{% endif %}
+{% if let Some(job) = job %}<p><a href="/admin/materials/sources/{{ source }}/reviewer/job">A review job exists (#{{ job }})</a> — its page redirects to its own source when it is another source's.</p>{% endif %}
+<section class="panel"><h2>Choose the pages</h2>
+{% if let Some(batch) = default_batch %}<p>The source has <strong>{{ batch.incomplete_total }} incomplete page(s)</strong>; the default selection is the batch of at most 200 incomplete pages in PDF order{% if after > 0 %} after PDF page {{ after }}{% else %} starting at the first{% endif %}, and this batch is selected below.</p>
+{% if let Some(batch_after) = batch.next_batch %}<p><a href="/admin/materials/sources/{{ source }}/reviewer?after={{ batch_after }}{% if confirmed %}&amp;confirmed=yes{% endif %}">Next batch of incomplete pages</a></p>{% endif %}
+{% else %}<p>The selection defaults to the first batch of at most 200 incomplete pages in PDF order.</p>
+{% endif %}
+<p>Tick or untick pages in the window, then preview again.</p>
+<form method="get" action="/admin/materials/sources/{{ source }}/reviewer"><input type="hidden" name="after" value="{{ after }}"><input type="hidden" name="pages" value="{{ selection_field }}">
+<ul>{% for row in rows %}<li><input type="hidden" name="off" value="{{ row.id }}"><label><input type="checkbox" name="page" value="{{ row.id }}"{% if row.selected %} checked{% endif %}> PDF page {{ row.pdf_page }} (page #{{ row.id }}) · printed {{ row.printed_label }} · {% if row.complete %}review complete{% else %}incomplete{% endif %}</label></li>{% endfor %}</ul>
+{% if !has_exclusions %}<label><input type="checkbox" name="confirmed" value="yes"{% if confirmed %} checked{% endif %}> No exclusion is recorded for this source: every page image is sent as it is.</label>
+{% endif %}<button>Preview the selection</button></form>
+{% if let Some(next) = next %}<a href="/admin/materials/sources/{{ source }}/reviewer?after={{ next }}&amp;pages={{ selection_field|urlencode }}{% if confirmed %}&amp;confirmed=yes{% endif %}">Next pages</a> · {% endif %}<a href="/admin/materials/sources/{{ source }}/reviewer">First pages</a>
+</section>
+{% endblock %}

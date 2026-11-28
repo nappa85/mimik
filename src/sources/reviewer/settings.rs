@@ -3,7 +3,9 @@
 //! the data folder's `secrets/` directory, `key.rs`). The base URL is validated with
 //! [`https::validate_base_url`] plus the per-provider path rule of what rig 0.47.1 appends;
 //! the model name is free text, non-empty, at most [`MODEL_MAX_BYTES`] bytes and free of control
-//! characters (the `Report::origin` rule).
+//! characters (the `Report::origin` rule). A loaded base URL — stored row or default — is
+//! normalized to the validated `Url`'s serialization, so the settings, a built reviewer and
+//! the job's rows all carry the same endpoint string.
 use super::Provider;
 use crate::AppError;
 use crate::assistant::download::https;
@@ -86,6 +88,24 @@ impl Provider {
             }
         }
     }
+
+    /// The most pixels (width x height) of a page image this provider is sent. OPEN in TODO.md
+    /// ("API reviewer: open before the live trial"): the providers' image limits, bytes and
+    /// pixel dimensions alike, are unverified against their public API docs, so these are
+    /// conservative placeholders until the live trial measures them.
+    pub(crate) fn image_max_pixels(self) -> u32 {
+        match self {
+            Self::Mistral | Self::OpenAi | Self::Anthropic => 8_000_000,
+        }
+    }
+
+    /// The most bytes of the encoded page PNG this provider is sent. OPEN in TODO.md like
+    /// [`Self::image_max_pixels`]: unverified against the providers' public API docs.
+    pub(crate) fn image_max_bytes(self) -> usize {
+        match self {
+            Self::Mistral | Self::OpenAi | Self::Anthropic => 4 * 1024 * 1024,
+        }
+    }
 }
 
 /// One validated settings input, as the form submitted it.
@@ -163,8 +183,23 @@ pub(crate) struct Settings {
     pub(crate) changed_at: i64,
 }
 
+/// Normalizes a base URL string to the serialization of its parsed `Url` (a bare host gains its
+/// trailing slash), so a stored row, a default and a built reviewer's validated `Url` all carry
+/// and compare the same string.
+///
+/// # Errors
+/// The string does not parse as a URL.
+fn normalize_base_url(raw: &str) -> Result<String, AppError> {
+    Ok(Url::parse(raw)
+        .map_err(|_| AppError::Invalid("The stored reviewer base URL is malformed."))?
+        .as_str()
+        .to_owned())
+}
+
 impl Settings {
-    /// Loads the settings row; the defaults when there is none.
+    /// Loads the settings row; the defaults when there is none. The base URL — stored row and
+    /// default alike — is normalized to the validated `Url`'s serialization, so it always equals
+    /// the string a `Reviewer` built from it carries.
     ///
     /// # Errors
     /// The row is malformed, or a database failure.
@@ -188,13 +223,13 @@ impl Settings {
                 provider: Provider::parse(&provider).ok_or(AppError::Invalid(
                     "The stored reviewer provider is unknown.",
                 ))?,
-                base_url,
+                base_url: normalize_base_url(&base_url)?,
                 model,
                 changed_at,
             },
             None => Self {
                 provider: Provider::Mistral,
-                base_url: Provider::Mistral.default_base_url().to_owned(),
+                base_url: normalize_base_url(Provider::Mistral.default_base_url())?,
                 model: String::new(),
                 changed_at: 0,
             },

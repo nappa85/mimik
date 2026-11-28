@@ -98,14 +98,7 @@ pub(crate) enum KeyPageStatus {
 /// The key's identity for later binding (step 4's send hash): the file's change time plus a
 /// digest of the key. Held in memory only: never stored, never shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
-pub struct KeyIdentity {
+pub(crate) struct KeyIdentity {
     pub changed_at: i64,
     pub changed_at_nsec: i64,
     pub digest: [u8; 32],
@@ -297,14 +290,7 @@ impl Secrets {
     ///
     /// # Errors
     /// As [`Secrets::read`].
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-        )
-    )]
-    pub fn identity(&self) -> Result<Option<KeyIdentity>, AppError> {
+    pub(crate) fn identity(&self) -> Result<Option<KeyIdentity>, AppError> {
         let Some((key, stat)) = self.read_with_stat()? else {
             return Ok(None);
         };
@@ -329,17 +315,14 @@ fn check_private(stat: &rustix::fs::Stat) -> Result<(), AppError> {
 }
 
 /// The reviewer key's identity (change time plus digest, in memory only) for later binding
-/// (step 4's send hash); `None` when no key is set. No use yet.
+/// (step 4's send hash); `None` when no key is set. The key file is read on a blocking thread —
+/// it is file I/O, so it is never read on an async worker directly nor under the store lock.
 ///
 /// # Errors
 /// As [`Secrets::read`].
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
-pub fn key_identity(store: &crate::Store) -> Result<Option<KeyIdentity>, AppError> {
-    store.secrets().identity()
+pub(crate) async fn key_identity(store: &crate::Store) -> Result<Option<KeyIdentity>, AppError> {
+    let secrets = store.secrets().clone();
+    tokio::task::spawn_blocking(move || secrets.identity())
+        .await
+        .map_err(|_| AppError::Worker)?
 }

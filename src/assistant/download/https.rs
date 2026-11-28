@@ -10,9 +10,11 @@
 //! form the URL parser accepts), and carries no userinfo: refused when the client is built and
 //! again before every send.
 use bytes::Bytes;
+#[cfg(test)]
+use reqwest::header::CONTENT_TYPE;
 use reqwest::{
     dns::{Addrs, Name, Resolve, Resolving},
-    header::{ACCEPT_ENCODING, CONTENT_TYPE, HeaderMap, HeaderValue},
+    header::{ACCEPT_ENCODING, HeaderMap, HeaderValue},
     redirect::Policy,
 };
 use rig_core::http_client::{self, HttpClientExt, LazyBody, MultipartForm, StreamingResponse};
@@ -30,44 +32,16 @@ use std::{
 use url::Url;
 
 /// The most bytes of a response body, plain or streamed.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub const BODY_LIMIT: usize = 4 * 1024 * 1024;
 /// The connect timeout of the reviewer's client.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The per-page total budget, including any retry: the caller's, applied around one page's
 /// whole call (the job of docs/api-reviewer-plan.md step 5 owns it).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub const PAGE_BUDGET: Duration = Duration::from_secs(300);
 
 /// An error of this module. Its text never holds a URL, a key, an `Authorization` header or a
 /// body; status codes map to fixed messages.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub enum Error {
     Setup(&'static str),
     NoTrustStore,
@@ -79,6 +53,8 @@ pub enum Error {
     Connect,
     TooLarge,
     Transfer,
+    /// A non-success status of a plain (non-rig) request; only `Https::request` builds it.
+    #[cfg(test)]
     Status(u16),
 }
 
@@ -101,6 +77,7 @@ impl std::fmt::Display for Error {
             Self::Connect => formatter.write_str("the connection failed"),
             Self::TooLarge => formatter.write_str("the answer is longer than the 4 MiB bound"),
             Self::Transfer => formatter.write_str("the transfer failed"),
+            #[cfg(test)]
             Self::Status(status) => formatter.write_str(&status_message(*status)),
         }
     }
@@ -180,13 +157,6 @@ pub(crate) fn classify(error: reqwest::Error) -> Failure {
     Failure::Transfer
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn classify_error(error: reqwest::Error) -> Error {
     Error::from(classify(error))
 }
@@ -345,13 +315,6 @@ pub enum Roots {
 
 /// How the system proxy is used.
 #[derive(Clone)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub enum ProxyMode {
     /// reqwest's system proxy (environment variables, `NO_PROXY`, OS settings).
     System,
@@ -410,13 +373,6 @@ impl Transport {
     /// the [`CONNECT_TIMEOUT`] connect timeout and no idle read timeout (the per-page budget is
     /// the caller's, [`PAGE_BUDGET`]).
     #[must_use]
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-        )
-    )]
     pub fn reviewer() -> Self {
         Self {
             roots: Roots::Platform,
@@ -521,13 +477,6 @@ pub fn validate_base_url(raw: &str) -> Result<Url, &'static str> {
 }
 
 /// The URL of a request about to be sent, checked again (before each send).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn checked_request_url(uri: &http::Uri) -> Result<Url, Error> {
     let raw = uri.to_string();
     let url = Url::parse(&raw).map_err(|_| Error::Base("the request URL is malformed"))?;
@@ -536,13 +485,6 @@ fn checked_request_url(uri: &http::Uri) -> Result<Url, Error> {
 }
 
 /// Reads a whole response body through the bound.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 async fn bounded(mut response: reqwest::Response, max: usize) -> Result<Bytes, Error> {
     if response
         .content_length()
@@ -560,13 +502,6 @@ async fn bounded(mut response: reqwest::Response, max: usize) -> Result<Bytes, E
     Ok(Bytes::from(body))
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn rebuild<B>(
     status: http::StatusCode,
     headers: http::HeaderMap,
@@ -579,13 +514,6 @@ fn rebuild<B>(
 
 /// Maps this module's error into rig's transport error: refusals are permanent, transport
 /// failures are transient.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn rig_error(error: Error) -> http_client::Error {
     match error {
         Error::Timeout | Error::Connect | Error::Transfer => http_client::Error::transient(error),
@@ -593,13 +521,6 @@ fn rig_error(error: Error) -> http_client::Error {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 fn rig_reqwest(error: reqwest::Error) -> http_client::Error {
     rig_error(classify_error(error))
 }
@@ -609,24 +530,10 @@ fn rig_reqwest(error: reqwest::Error) -> http_client::Error {
 /// [`BODY_LIMIT`]. It implements rig's `HttpClientExt`, so rig-core's provider wires send
 /// through it.
 #[derive(Clone)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub struct Https {
     client: reqwest::Client,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 impl Https {
     /// Builds the client; redirects are always refused.
     ///
@@ -639,13 +546,14 @@ impl Https {
             .map(|client| Self { client })
     }
 
-    /// One request outside rig (tests and plain callers): the URL is checked again, the reply's
-    /// status maps to a fixed message, and the body is read through the bound.
+    /// One request outside rig, used by the transport tests: the URL is checked again, the
+    /// reply's status maps to a fixed message, and the body is read through the bound.
     ///
     /// # Errors
     ///
     /// A refused URL, a refused redirect or address, a transport failure, an oversized body,
     /// or a non-success status.
+    #[cfg(test)]
     pub async fn request(
         &self,
         method: http::Method,

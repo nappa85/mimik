@@ -9,68 +9,110 @@ use std::{
     path::Path,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Report {
-    schema_version: u32,
-    state: String,
-    source_sha256: String,
-    #[serde(default, deserialize_with = "present")]
-    bundle_sha256: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    artifact_sha256: Option<BTreeMap<String, String>>,
-    #[serde(default, deserialize_with = "present")]
-    tool: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    endpoint: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    requested_model: Option<String>,
-    created_at: String,
-    pages: Vec<ReportPage>,
+pub(super) struct Report {
+    pub(super) schema_version: u32,
+    pub(super) state: String,
+    pub(super) source_sha256: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) bundle_sha256: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) artifact_sha256: Option<BTreeMap<String, String>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) tool: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) endpoint: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) requested_model: Option<String>,
+    pub(super) created_at: String,
+    pub(super) pages: Vec<ReportPage>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct ReportPage {
-    pdf_page: i64,
-    state: String,
-    #[serde(default, deserialize_with = "present")]
-    findings: Option<Findings>,
-    #[serde(default, deserialize_with = "present")]
-    error: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    render_sha256: Option<String>,
-    #[serde(rename = "returned_model")]
+pub(super) struct ReportPage {
+    pub(super) pdf_page: i64,
+    pub(super) state: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) findings: Option<Findings>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) error: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) render_sha256: Option<String>,
+    #[serde(rename = "returned_model", skip_serializing_if = "Option::is_none")]
     _returned_model: Option<String>,
-    #[serde(rename = "usage")]
+    #[serde(rename = "usage", skip_serializing_if = "Option::is_none")]
     _usage: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Findings {
-    #[serde(rename = "summary")]
-    _summary: String,
-    #[serde(rename = "needs_visual_review")]
-    _needs_visual_review: bool,
-    issues: Vec<Issue>,
+pub(super) struct Findings {
+    pub(super) summary: String,
+    pub(super) needs_visual_review: bool,
+    pub(super) issues: Vec<Issue>,
 }
 
 // Value keeps required nullable fields required (Option alone also accepts missing fields).
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Issue {
-    block_id: serde_json::Value,
+pub(super) struct Issue {
+    pub(super) block_id: serde_json::Value,
     #[serde(rename = "kind")]
-    _kind: String,
-    description: String,
-    suggested_correction: serde_json::Value,
-    #[serde(default, deserialize_with = "present")]
-    action: Option<String>,
-    #[serde(default, deserialize_with = "present")]
-    merge_block_ids: Option<Vec<String>>,
-    #[serde(default, deserialize_with = "present")]
-    region: Option<[[f64; 2]; 4]>,
+    pub(super) kind: String,
+    pub(super) description: String,
+    pub(super) suggested_correction: serde_json::Value,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) action: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) merge_block_ids: Option<Vec<String>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) region: Option<[[f64; 2]; 4]>,
 }
 
 // Omission is supported for optional keys; an explicit null is not a typed value.
@@ -169,18 +211,19 @@ impl Report {
 
 // The raw tree was bounded and validated by source import. Keep its page ownership when
 // resolving citations; a matching id elsewhere in the document is insufficient.
-fn raw_ids(raw: &[u8]) -> Result<BTreeMap<i64, BTreeSet<String>>, AppError> {
-    fn visit(node: &serde_json::Value, ids: &mut BTreeSet<String>) {
-        if let Some(id) = node["id"].as_str() {
-            ids.insert(id.into());
-        }
-        if let Some(children) = node["children"].as_array() {
-            for child in children {
-                visit(child, ids);
-            }
+fn visit_ids(node: &serde_json::Value, ids: &mut BTreeSet<String>) {
+    if let Some(id) = node["id"].as_str() {
+        ids.insert(id.into());
+    }
+    if let Some(children) = node["children"].as_array() {
+        for child in children {
+            visit_ids(child, ids);
         }
     }
-    let document: serde_json::Value = serde_json::from_slice(raw)?;
+}
+
+/// Every page's block ids from the parsed raw extraction document, by one-based PDF page.
+fn raw_page_ids(document: &serde_json::Value) -> Result<BTreeMap<i64, BTreeSet<String>>, AppError> {
     let mut pages = BTreeMap::new();
     for page in document["children"].as_array().ok_or_else(invalid)? {
         let index = page["id"]
@@ -189,9 +232,155 @@ fn raw_ids(raw: &[u8]) -> Result<BTreeMap<i64, BTreeSet<String>>, AppError> {
             .and_then(|id| id.split_once("/Page/"))
             .and_then(|(index, _)| index.parse::<i64>().ok())
             .ok_or_else(invalid)?;
-        visit(page, pages.entry(index + 1).or_default());
+        let pdf_page = index.checked_add(1).ok_or_else(invalid)?;
+        let mut ids = BTreeSet::new();
+        visit_ids(page, &mut ids);
+        if pages.insert(pdf_page, ids).is_some() {
+            return Err(invalid());
+        }
     }
     Ok(pages)
+}
+
+/// What is shared across one import's (or one reviewer job's) per-page checks: the source, the
+/// bundle hash, the report's origin, the schema version and every page's block ids from one
+/// parse of the raw extraction (`raw_ids`). Built once per import or job instead of re-reading
+/// and re-parsing the whole `raw_json` (up to 32 MiB) per page.
+pub(super) struct PageContext {
+    pub(super) source: i64,
+    pub(super) bundle_hash: String,
+    pub(super) origin: String,
+    pub(super) version: u32,
+    /// Every page's block ids of the raw extraction, by one-based PDF page, from one parse.
+    pub(super) raw_ids: BTreeMap<i64, BTreeSet<String>>,
+}
+
+impl PageContext {
+    /// Builds the context from an already-read raw extraction and the source's bundle hash.
+    ///
+    /// # Errors
+    /// The raw extraction does not parse into one page tree.
+    pub(super) fn from_raw(
+        source: i64,
+        bundle_hash: &str,
+        raw: &[u8],
+        origin: &str,
+        version: u32,
+    ) -> Result<Self, AppError> {
+        let document: serde_json::Value = serde_json::from_slice(raw)?;
+        Self::from_document(source, bundle_hash, &document, origin, version)
+    }
+
+    /// Builds the context from an already-parsed raw extraction document and the source's
+    /// bundle hash: the parse happens once per import or job, shared with the payload builder.
+    ///
+    /// # Errors
+    /// The parsed raw extraction does not hold one page tree.
+    pub(super) fn from_document(
+        source: i64,
+        bundle_hash: &str,
+        document: &serde_json::Value,
+        origin: &str,
+        version: u32,
+    ) -> Result<Self, AppError> {
+        Ok(Self {
+            source,
+            bundle_hash: bundle_hash.to_owned(),
+            origin: origin.to_owned(),
+            version,
+            raw_ids: raw_page_ids(document)?,
+        })
+    }
+
+    /// One page's block ids of the raw extraction.
+    fn page_ids(&self, pdf_page: i64) -> Result<&BTreeSet<String>, AppError> {
+        self.raw_ids.get(&pdf_page).ok_or_else(invalid)
+    }
+}
+
+/// What [`validate_page`] checked and built for one page.
+pub(super) struct PageValidation {
+    /// The page's validated suggestions (report id unset), in issue order.
+    pub(super) suggestions: Vec<SourceSuggestion>,
+    /// The page's issue count.
+    pub(super) issues: usize,
+}
+
+/// The importer's per-page checks, run on one page's findings (step 6) with the shared
+/// [`PageContext`] built once per import or job: the page belongs to the source, the
+/// cumulative issue cap holds (`already_issued` is the count so far; past 5,000 the whole
+/// report is refused — the reviewer's job fails the later page with "report full" instead),
+/// every cited block id is on the page of the stored raw extraction, every target resolves to a
+/// revision-1 extracted unit (or a page/region target) and passes the suggestion validation.
+///
+/// # Errors
+/// As the importer's per-page checks always were: out-of-source page, over the cap, unknown
+/// citation, invalid action/target/text (page and one-based issue number), or storage failure.
+pub(super) fn validate_page(
+    tx: &Connection,
+    context: &PageContext,
+    page: i64,
+    findings: &Findings,
+    already_issued: usize,
+) -> Result<PageValidation, AppError> {
+    let page_id: i64 = tx
+        .query_row(
+            "SELECT id FROM source_pages WHERE source_id=?1 AND pdf_page=?2",
+            params![context.source, page],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or(AppError::Invalid(
+            "Suggestion report page is outside source.",
+        ))?;
+    let issues = findings.issues.len();
+    if already_issued.saturating_add(issues) > 5000 {
+        return Err(AppError::Invalid("Suggestion report exceeds 5,000 issues."));
+    }
+    let ids = context.page_ids(page)?;
+    let bounds = if findings
+        .issues
+        .iter()
+        .any(|issue| issue.action.as_deref() == Some("missing_text"))
+    {
+        Some(super::documents::polygon_bounds(tx, page_id)?)
+    } else {
+        None
+    };
+    let mut suggestions = Vec::with_capacity(issues);
+    for (index, issue) in findings.issues.iter().enumerate() {
+        let issue_error = || AppError::SuggestionReportIssue {
+            page,
+            index: index + 1,
+            reason: "invalid action, target, text or rationale",
+        };
+        let (kind, target, suggested_text) = target(tx, page_id, ids, issue, context.version)
+            .map_err(|error| match error {
+                AppError::Invalid(_) => issue_error(),
+                other => other,
+            })?;
+        let suggestion = SourceSuggestion {
+            source: context.source,
+            bundle_hash: context.bundle_hash.clone(),
+            origin: context.origin.clone(),
+            kind: kind.clone(),
+            target,
+            suggested_text,
+            rationale: issue.description.clone(),
+            report_id: None,
+        };
+        super::suggestions::validate_with_bounds(tx, &suggestion, bounds).map_err(|error| {
+            match error {
+                AppError::Invalid(_) => issue_error(),
+                other => other,
+            }
+        })?;
+        suggestions.push(suggestion);
+    }
+    Ok(PageValidation {
+        suggestions,
+        issues,
+    })
 }
 
 fn unit(db: &Connection, page: i64, block: &str) -> Result<Option<SuggestionUnit>, AppError> {
@@ -332,14 +521,156 @@ fn report_page<'a>(
     Ok(Some((page_id, page.findings.as_ref().ok_or_else(invalid)?)))
 }
 
-fn import(
+/// One succeeded page of a reviewer job, for [`job_report`].
+pub(super) struct JobPage {
+    pub(super) pdf_page: i64,
+    pub(super) payload_hash: String,
+    pub(super) findings: Findings,
+}
+
+/// The reviewer job's v2 report of its succeeded pages (docs/api-reviewer-plan.md step 6):
+/// `state` `model_suggestions_not_verified` with `endpoint` and `requested_model` and no `tool`
+/// (the schema and `Report::origin` allow only that), and each page's payload hash in
+/// `artifact_sha256` as `page-N.payload` (N the one-based PDF page). Fed through [`import`],
+/// which rechecks the bundle binding.
+///
+/// # Errors
+/// An empty endpoint or model name, or an invalid `origin`/`created_at` shape.
+pub(super) fn job_report(
+    pdf_hash: &str,
+    bundle_hash: &str,
+    endpoint: &str,
+    requested_model: &str,
+    created_at: &str,
+    pages: Vec<JobPage>,
+) -> Result<Report, AppError> {
+    if endpoint.is_empty() || requested_model.trim().is_empty() {
+        return Err(invalid());
+    }
+    let mut artifact_sha256 = BTreeMap::new();
+    let mut report_pages = Vec::with_capacity(pages.len());
+    for page in pages {
+        artifact_sha256.insert(format!("page-{}.payload", page.pdf_page), page.payload_hash);
+        report_pages.push(ReportPage {
+            pdf_page: page.pdf_page,
+            state: "model_suggestions_not_verified".to_owned(),
+            findings: Some(page.findings),
+            error: None,
+            render_sha256: None,
+            _returned_model: None,
+            _usage: None,
+        });
+    }
+    let report = Report {
+        schema_version: 2,
+        state: "model_suggestions_not_verified".to_owned(),
+        source_sha256: pdf_hash.to_owned(),
+        bundle_sha256: Some(bundle_hash.to_owned()),
+        artifact_sha256: Some(artifact_sha256),
+        tool: None,
+        endpoint: Some(endpoint.to_owned()),
+        requested_model: Some(requested_model.to_owned()),
+        created_at: created_at.to_owned(),
+        pages: report_pages,
+    };
+    // The same shape rules `import` enforces, checked here so a malformed job never reaches it.
+    report.origin()?;
+    Ok(report)
+}
+
+/// The reviewer's findings of one page as the closed v2 findings subset, choosing each issue's
+/// `action` by its target shape the way `tools/review_extraction.py` (`v2_findings`) does: a
+/// cited block id that resolves to an extracted revision-1 unit of the page (the same rule
+/// [`target`] uses for units) with nonblank correction text is a correction, anything else —
+/// including a raw id that is not a unit, like the page or a group node — a note. The importer
+/// chooses the action, never the model.
+///
+/// # Errors
+/// The page is outside the source's raw extraction, or an issue is not text.
+pub(super) fn reviewer_findings(
+    db: &Connection,
+    context: &PageContext,
+    pdf_page: i64,
+    findings: &super::reviewer::Findings,
+) -> Result<Findings, AppError> {
+    // The page must be one of the raw extraction's pages.
+    context.page_ids(pdf_page)?;
+    let page_id: i64 = db
+        .query_row(
+            "SELECT id FROM source_pages WHERE source_id=?1 AND pdf_page=?2",
+            params![context.source, pdf_page],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(invalid)?;
+    let mut issues = Vec::with_capacity(findings.issues.len());
+    for issue in &findings.issues {
+        let block_id = match &issue.block_id {
+            Some(id) => serde_json::Value::String(id.clone()),
+            None => serde_json::Value::Null,
+        };
+        let correction = match &issue.suggested_correction {
+            Some(text) => serde_json::Value::String(text.clone()),
+            None => serde_json::Value::Null,
+        };
+        // A correction only on an id that resolves to an extracted revision-1 unit of this
+        // page, by the same rule `target` uses; any other raw id (the page node, a group) is a
+        // note, so it cannot fail the page's validation.
+        let is_correction = block_id
+            .as_str()
+            .is_some_and(|id| unit(db, page_id, id).is_ok_and(|unit| unit.is_some()))
+            && correction
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty());
+        issues.push(Issue {
+            block_id,
+            kind: issue.kind.clone(),
+            description: issue.description.clone(),
+            suggested_correction: correction,
+            action: Some(if is_correction { "correction" } else { "note" }.to_owned()),
+            merge_block_ids: None,
+            region: None,
+        });
+    }
+    Ok(Findings {
+        summary: findings.summary.clone(),
+        needs_visual_review: findings.needs_visual_review,
+        issues,
+    })
+}
+
+/// The optional write recheck of [`import_with`]: the reviewer routes pass their session
+/// recheck, which runs inside the transaction.
+pub(super) type Recheck<'a> = Option<&'a dyn Fn(&Connection) -> Result<(), AppError>>;
+
+pub(super) fn import(
     db: &mut Connection,
     source: i64,
     report: &Report,
     digest: &str,
 ) -> Result<SuggestionReportSummary, AppError> {
+    import_with(db, source, report, digest, None, None)
+}
+
+/// [`import`], with the reviewer job's rows to delete in the same transaction as the report's
+/// insert when the report comes from a job (`delete_job`): saving is atomic — the report and
+/// the row delete commit together, also on the repeat path — so a save that ran cannot leave
+/// the rows behind to be saved again. The optional `recheck` (the reviewer routes pass their
+/// session recheck) runs inside the transaction, before the work and again before the commit:
+/// a failed recheck refuses the import with nothing written.
+pub(super) fn import_with(
+    db: &mut Connection,
+    source: i64,
+    report: &Report,
+    digest: &str,
+    delete_job: Option<i64>,
+    recheck: Recheck<'_>,
+) -> Result<SuggestionReportSummary, AppError> {
     let origin = report.origin()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some(recheck) = recheck {
+        recheck(&tx)?;
+    }
     let (pdf,bundle,raw): (String,String,Option<Vec<u8>>)=tx.query_row("SELECT pdf_hash,bundle_hash,CASE WHEN length(raw_json)<=33554432 THEN raw_json END FROM sources WHERE id=?1",[source],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.ok_or(AppError::SourceNotFound)?;
     let raw = raw.ok_or(AppError::Invalid(
         "Source extraction exceeds its byte limit.",
@@ -350,7 +681,8 @@ fn import(
         ));
     }
     let binding = report.binding(&bundle, &raw)?;
-    let page_ids = raw_ids(&raw)?;
+    // One read and one parse of the raw extraction for every page's checks.
+    let context = PageContext::from_raw(source, &bundle, &raw, &origin, report.schema_version)?;
     let mut summary = SuggestionReportSummary {
         binding: binding.into(),
         ..Default::default()
@@ -369,61 +701,33 @@ fn import(
     let mut pages = BTreeSet::new();
     let mut issue_count = 0;
     for page in &report.pages {
-        let Some((page_id, findings)) = report_page(&tx, source, &report.state, page, &mut pages)?
+        let Some((_page_id, findings)) = report_page(&tx, source, &report.state, page, &mut pages)?
         else {
             summary.failed_pages += 1;
             continue;
         };
-        issue_count += findings.issues.len();
-        if issue_count > 5000 {
-            return Err(AppError::Invalid("Suggestion report exceeds 5,000 issues."));
-        }
-        let ids = page_ids.get(&page.pdf_page).ok_or_else(invalid)?;
-        let bounds = if findings
-            .issues
-            .iter()
-            .any(|issue| issue.action.as_deref() == Some("missing_text"))
-        {
-            Some(super::documents::polygon_bounds(&tx, page_id)?)
-        } else {
-            None
-        };
-        for (index, issue) in findings.issues.iter().enumerate() {
-            let issue_error = || AppError::SuggestionReportIssue {
-                page: page.pdf_page,
-                index: index + 1,
-                reason: "invalid action, target, text or rationale",
-            };
-            let (kind, target, suggested_text) =
-                target(&tx, page_id, ids, issue, report.schema_version).map_err(
-                    |error| match error {
-                        AppError::Invalid(_) => issue_error(),
-                        other => other,
-                    },
-                )?;
-            let suggestion = SourceSuggestion {
-                source,
-                bundle_hash: bundle.clone(),
-                origin: origin.clone(),
-                kind: kind.clone(),
-                target,
-                suggested_text,
-                rationale: issue.description.clone(),
-                report_id: None,
-            };
-            super::suggestions::validate_with_bounds(&tx, &suggestion, bounds).map_err(
-                |error| match error {
-                    AppError::Invalid(_) => issue_error(),
-                    other => other,
-                },
-            )?;
-            *summary.counts.get_mut(&kind).ok_or_else(issue_error)? += 1;
+        let validation = validate_page(&tx, &context, page.pdf_page, findings, issue_count)?;
+        issue_count += validation.issues;
+        for suggestion in validation.suggestions {
+            // `target` only returns one of the five counted kinds, so this never misses.
+            *summary
+                .counts
+                .get_mut(&suggestion.kind)
+                .ok_or(AppError::Invalid("Invalid suggestion kind."))? += 1;
             suggestions.push(suggestion);
         }
     }
     if let Some(id) = existing {
         summary.report_id = id;
         summary.repeat = true;
+        // The job's rows still go on the repeat path: the save is one transaction.
+        if let Some(job_id) = delete_job {
+            tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [job_id])?;
+        }
+        if let Some(recheck) = recheck {
+            recheck(&tx)?;
+        }
+        tx.commit()?;
         return Ok(summary);
     }
     tx.execute("INSERT INTO source_suggestion_reports(source_id,report_sha256,origin,schema_version,binding,created_at,correction,reject,merge,missing_text,note,failed_pages) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![source,digest,origin,report.schema_version,binding,report.created_at,summary.counts["correction"],summary.counts["reject"],summary.counts["merge"],summary.counts["missing_text"],summary.counts["note"],summary.failed_pages])?;
@@ -431,6 +735,13 @@ fn import(
     for mut suggestion in suggestions {
         suggestion.report_id = Some(summary.report_id);
         super::suggestions::insert_validated(&tx, &suggestion)?;
+    }
+    // The job's rows go in the same transaction as the report's insert.
+    if let Some(job_id) = delete_job {
+        tx.execute("DELETE FROM source_review_jobs WHERE id=?1", [job_id])?;
+    }
+    if let Some(recheck) = recheck {
+        recheck(&tx)?;
     }
     tx.commit()?;
     Ok(summary)

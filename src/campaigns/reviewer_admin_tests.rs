@@ -378,7 +378,7 @@ async fn the_key_is_set_replaced_and_deleted_with_0600_and_never_shown() {
         assert!(!page.contains(piece), "the page holds {piece:?}");
     }
     // The identity is exposed in memory only.
-    let identity = key_identity(&store).unwrap().expect("the key is set");
+    let identity = key_identity(&store).await.unwrap().expect("the key is set");
     assert_eq!(
         identity.digest.to_vec(),
         Sha256::digest(KEY.as_bytes()).to_vec()
@@ -394,7 +394,7 @@ async fn the_key_is_set_replaced_and_deleted_with_0600_and_never_shown() {
     assert_eq!(std::fs::read(&key_path).unwrap(), OTHER.as_bytes());
     assert_eq!(mode(&key_path), 0o600);
     assert_ne!(
-        key_identity(&store).unwrap().unwrap().digest,
+        key_identity(&store).await.unwrap().unwrap().digest,
         identity.digest
     );
     // Delete.
@@ -410,7 +410,7 @@ async fn the_key_is_set_replaced_and_deleted_with_0600_and_never_shown() {
         "/admin/reviewer?notice=key-deleted"
     );
     assert!(!key_path.exists());
-    assert_eq!(key_identity(&store).unwrap(), None);
+    assert_eq!(key_identity(&store).await.unwrap(), None);
     let page = body(router_request(&app, &auth[0], "/admin/reviewer", None).await).await;
     assert!(page.contains("<strong>not set</strong>"), "{page}");
     // Delete again.

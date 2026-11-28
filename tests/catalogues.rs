@@ -443,6 +443,16 @@ async fn cross_process_create_has_one_winner() {
     assert_eq!(fixture.drafts(), 1);
 }
 
+/// How many objects of `name` the schema holds.
+fn table_count(db: &rusqlite::Connection, name: &str) -> i64 {
+    db.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?1",
+        [name],
+        |row| row.get::<_, i64>(0),
+    )
+    .unwrap()
+}
+
 #[tokio::test]
 async fn populated_schema18_database_upgrades_to_19_atomically() {
     let _guard = TEST_LOCK.lock().await;
@@ -509,8 +519,9 @@ async fn populated_schema18_database_upgrades_to_19_atomically() {
     );
     // Schema 19 added the catalogues; schemas 20 (change notes), 21 (row notes), 22 (the
     // assistant's model setting) and 23 (the downloads) apply on the same upgrade, and so does
-    // 041 (the reviewer settings).
-    assert_eq!(mimik::SCHEMA_VERSION, 41);
+    // 041 (the reviewer settings): the upgrade created its table too. Checked on the schema
+    // itself, not on a pinned version number, so the next migration does not break this.
+    assert_eq!(table_count(&db, "reviewer_settings"), 1);
     assert_eq!(counts(&db), before);
     let saved = reopened
         .save_catalogue_draft(serde_json::to_vec(&fixture.catalogue()).unwrap(), 0)

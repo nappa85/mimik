@@ -13,6 +13,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 pub(super) const INPUT_LIMIT: usize = 24 * 1024 * 1024;
 const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
+/// The most bytes a decoded (uncompressed) image buffer may have, crop or downscale alike.
+const PIXEL_LIMIT: usize = 48 * 1024 * 1024;
 static JOBS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(1)));
 
 pub(crate) struct RegionInput {
@@ -69,18 +71,63 @@ fn geometries<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Vec<Geomet
     decoder.deserialize_seq(Bounded)
 }
 
-struct LimitedOutput(Vec<u8>);
+struct LimitedOutput {
+    bytes: Vec<u8>,
+    limit: usize,
+    /// A probing writer records an over-limit write in `exceeded` instead of failing, so the
+    /// caller can retry with a smaller image.
+    probe: bool,
+    exceeded: bool,
+}
+impl LimitedOutput {
+    fn new(limit: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            limit,
+            probe: false,
+            exceeded: false,
+        }
+    }
+    /// A probing writer: a write past the limit is not stored and sets `exceeded` instead of
+    /// failing, so the caller knows the encoding does not fit and can retry smaller.
+    fn probing(limit: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            limit,
+            probe: true,
+            exceeded: false,
+        }
+    }
+}
 impl Write for LimitedOutput {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if bytes.len() > OUTPUT_LIMIT.saturating_sub(self.0.len()) {
-            return Err(std::io::Error::other("Region PNG output limit exceeded"));
+        if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
+            if self.probe {
+                self.exceeded = true;
+                return Ok(bytes.len());
+            }
+            return Err(std::io::Error::other("PNG output limit exceeded"));
         }
-        self.0.extend_from_slice(bytes);
+        self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+/// The integer square root of `value`, rounded down.
+fn isqrt(value: u128) -> u128 {
+    if value < 2 {
+        return value;
+    }
+    let mut x = value;
+    let mut y = x.div_ceil(2);
+    while y < x {
+        x = y;
+        y = x.midpoint(value / x);
+    }
+    x
 }
 
 // Float conversion is used only after validation and outward rounding, clamped
@@ -170,7 +217,7 @@ pub(crate) fn crop(
         .map_err(|_| invalid())?;
     let size = reader
         .output_buffer_size()
-        .filter(|size| *size <= 48 * 1024 * 1024)
+        .filter(|size| *size <= PIXEL_LIMIT)
         .ok_or_else(invalid)?;
     let mut pixels = vec![0; size];
     let info = reader.next_frame(&mut pixels).map_err(|_| invalid())?;
@@ -193,7 +240,7 @@ pub(crate) fn crop(
         .ok_or_else(invalid)?;
     let crop_size = row_size
         .checked_mul(usize::try_from(height).map_err(|_| invalid())?)
-        .filter(|size| *size <= 48 * 1024 * 1024)
+        .filter(|size| *size <= PIXEL_LIMIT)
         .ok_or_else(invalid)?;
     let mut cropped = Vec::with_capacity(crop_size);
     for y in y0..y1 {
@@ -213,14 +260,217 @@ pub(crate) fn crop(
     let encoding = encoding_info(reader.info(), width, height, info.color_type)?;
     drop(reader);
     drop(pixels);
-    let mut output = LimitedOutput(Vec::new());
+    let mut output = LimitedOutput::new(OUTPUT_LIMIT);
     {
         let encoder = png::Encoder::with_info(&mut output, encoding).map_err(|_| invalid())?;
         let mut writer = encoder.write_header().map_err(|_| invalid())?;
         writer.write_image_data(&cropped).map_err(|_| invalid())?;
         writer.finish().map_err(|_| invalid())?;
     }
-    Ok(output.0)
+    Ok(output.bytes)
+}
+
+/// One exclusion box in PDF points: `[x0, y0, x1, y1]`, as `upload_exclusions` stores them.
+/// The one exclusion-box type of the whole application (the reviewer's binding uses it too).
+pub type ExclusionBox = [f64; 4];
+
+fn check_exclusion(
+    box_: &ExclusionBox,
+    width_points: f64,
+    height_points: f64,
+) -> Result<(), AppError> {
+    if !box_.iter().all(|v| v.is_finite() && *v >= 0.0)
+        || box_[0] >= box_[2]
+        || box_[1] >= box_[3]
+        || box_[2] > width_points
+        || box_[3] > height_points
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Fills one exclusion box black in the decoded buffer (the alpha channel, when there is one,
+/// stays opaque: the region is hidden, not made transparent).
+fn black_out(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    color_type: png::ColorType,
+    box_: &ExclusionBox,
+    width_points: f64,
+    height_points: f64,
+) -> Result<(), AppError> {
+    check_exclusion(box_, width_points, height_points)?;
+    let channels = color_type.samples();
+    let has_alpha = matches!(
+        color_type,
+        png::ColorType::Rgba | png::ColorType::GrayscaleAlpha
+    );
+    let to_usize = |value: u32| usize::try_from(value).map_err(|_| invalid());
+    let x0 = to_usize(pixel(box_[0], width_points, width, false))?;
+    let x1 = to_usize(pixel(box_[2], width_points, width, true))?;
+    let y0 = to_usize(pixel(box_[1], height_points, height, false))?;
+    let y1 = to_usize(pixel(box_[3], height_points, height, true))?;
+    let width = to_usize(width)?;
+    if x1 <= x0 || y1 <= y0 {
+        return Ok(());
+    }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let start = (y * width + x) * channels;
+            for channel in 0..channels {
+                pixels[start + channel] = if has_alpha && channel == channels - 1 {
+                    u8::MAX
+                } else {
+                    0
+                };
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Area-average resample of `src` to `tw` x `th` (each source pixel is visited once in all).
+fn resample(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    channels: usize,
+    tw: u32,
+    th: u32,
+) -> Result<Vec<u8>, AppError> {
+    let out_size = usize::try_from(tw)
+        .map_err(|_| invalid())?
+        .checked_mul(usize::try_from(th).map_err(|_| invalid())?)
+        .and_then(|size| size.checked_mul(channels))
+        .filter(|size| *size <= PIXEL_LIMIT)
+        .ok_or_else(invalid)?;
+    let (sw, sh, tw, th) = (u64::from(sw), u64::from(sh), u64::from(tw), u64::from(th));
+    let mut out = vec![0_u8; out_size];
+    for ty in 0..th {
+        let y0 = ty * sh / th;
+        let y1 = ((ty + 1) * sh / th).max(y0 + 1).min(sh);
+        for tx in 0..tw {
+            let x0 = tx * sw / tw;
+            let x1 = ((tx + 1) * sw / tw).max(x0 + 1).min(sw);
+            let mut sums = [0_u64; 4];
+            let mut count = 0_u64;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let start = (usize::try_from(y * sw + x).map_err(|_| invalid())?)
+                        .checked_mul(channels)
+                        .ok_or_else(invalid)?;
+                    for (channel, sum) in sums.iter_mut().enumerate().take(channels) {
+                        *sum += u64::from(src[start + channel]);
+                    }
+                    count += 1;
+                }
+            }
+            let base = (usize::try_from(ty * tw + tx).map_err(|_| invalid())?)
+                .checked_mul(channels)
+                .ok_or_else(invalid)?;
+            for (channel, sum) in sums.iter().enumerate().take(channels) {
+                out[base + channel] = u8::try_from(sum / count.max(1)).map_err(|_| invalid())?;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The page image as the reviewer sends it: the stored review PNG, exclusion boxes (when the
+/// source has any) blacked out, and the whole image downscaled through the same bounded decode
+/// and encode as [`crop`] until it fits `max_pixels` pixels and `max_bytes` encoded. The decode
+/// and every buffer stay bounded (`PIXEL_LIMIT`); an encode past `max_bytes` means "too big"
+/// and is retried at half the size (a probing writer records the over-limit instead of
+/// truncating or failing), and only a 1x1 image that still does not fit fails.
+///
+/// # Errors
+/// An input or output over its bound, an invalid image or geometry, an exclusion outside the
+/// page, or an image that cannot be brought under the bounds at all.
+pub(crate) fn prepare(
+    image: &[u8],
+    width_points: f64,
+    height_points: f64,
+    max_pixels: u32,
+    max_bytes: usize,
+    exclusions: &[ExclusionBox],
+) -> Result<Vec<u8>, AppError> {
+    if image.len() > INPUT_LIMIT {
+        return Err(invalid());
+    }
+    for box_ in exclusions {
+        check_exclusion(box_, width_points, height_points)?;
+    }
+    let mut decoder = png::Decoder::new(Cursor::new(image));
+    decoder.set_limits(png::Limits {
+        bytes: 64 * 1024 * 1024,
+    });
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|_| invalid())?;
+    super::import::validate_image_header(reader.info(), width_points, height_points)
+        .map_err(|_| invalid())?;
+    let size = reader
+        .output_buffer_size()
+        .filter(|size| *size <= PIXEL_LIMIT)
+        .ok_or_else(invalid)?;
+    let mut pixels = vec![0; size];
+    let info = reader.next_frame(&mut pixels).map_err(|_| invalid())?;
+    let (width, height, channels) = (info.width, info.height, info.color_type.samples());
+    for box_ in exclusions {
+        black_out(
+            &mut pixels,
+            width,
+            height,
+            info.color_type,
+            box_,
+            width_points,
+            height_points,
+        )?;
+    }
+    // The target size from the pixel bound first, in integer math: the largest target with the
+    // image's aspect ratio and at most `max_pixels` pixels (both factors floored, so their
+    // product is at most `max_pixels`). Then halved until the encoded PNG fits the byte bound;
+    // at 1x1 the image cannot be brought under the bounds at all.
+    let (w, h, max) = (
+        u128::from(width),
+        u128::from(height),
+        u128::from(max_pixels),
+    );
+    let mut target = if w * h > max {
+        (
+            u32::try_from(isqrt(w * max / h).max(1)).map_err(|_| invalid())?,
+            u32::try_from(isqrt(h * max / w).max(1)).map_err(|_| invalid())?,
+        )
+    } else {
+        (width, height)
+    };
+    loop {
+        // Resampled from the original pixels each time; no resample (and no copy) when the
+        // target is the original size.
+        let resampled;
+        let data: &[u8] = if target == (width, height) {
+            &pixels
+        } else {
+            resampled = resample(&pixels, width, height, channels, target.0, target.1)?;
+            &resampled
+        };
+        let encoding = encoding_info(reader.info(), target.0, target.1, info.color_type)?;
+        let mut output = LimitedOutput::probing(max_bytes);
+        {
+            let encoder = png::Encoder::with_info(&mut output, encoding).map_err(|_| invalid())?;
+            let mut writer = encoder.write_header().map_err(|_| invalid())?;
+            writer.write_image_data(data).map_err(|_| invalid())?;
+            writer.finish().map_err(|_| invalid())?;
+        }
+        if !output.exceeded {
+            return Ok(output.bytes);
+        }
+        if target.0 <= 1 && target.1 <= 1 {
+            return Err(invalid());
+        }
+        target = (target.0.div_ceil(2).max(1), target.1.div_ceil(2).max(1));
+    }
 }
 
 #[cfg(test)]
@@ -263,9 +513,10 @@ mod tests {
     }
     #[test]
     fn output_limit_errors_instead_of_truncating_successfully() {
-        let mut output = LimitedOutput(vec![0; OUTPUT_LIMIT - 1]);
+        let mut output = LimitedOutput::new(OUTPUT_LIMIT);
+        output.bytes = vec![0; OUTPUT_LIMIT - 1];
         assert!(output.write_all(&[1, 2]).is_err());
-        assert_eq!(output.0.len(), OUTPUT_LIMIT - 1);
+        assert_eq!(output.bytes.len(), OUTPUT_LIMIT - 1);
     }
 
     fn png_bytes(color: png::ColorType, pixels: &[u8], palette: bool) -> Vec<u8> {
@@ -382,6 +633,56 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// A noisy image whose first encode is over a small byte bound comes back under the
+    /// bound, downscaled (the "halve until it fits" loop), instead of failing.
+    #[test]
+    fn an_over_bound_encode_is_halved_until_it_fits() {
+        let mut pixels = vec![0; 400 * 400 * 3];
+        let mut state = 987_654_321_u32;
+        for byte in &mut pixels {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            *byte = state.to_le_bytes()[0];
+        }
+        let mut image = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut image, 400, 400);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&pixels)
+                .unwrap();
+        }
+        let max_bytes = 50_000;
+        assert!(
+            image.len() > max_bytes,
+            "the noisy PNG is over the small bound: {}",
+            image.len()
+        );
+        // The pixel bound is not the binding one here (160,000 pixels), so the first encode
+        // runs at full size and is over the byte bound.
+        let prepared = prepare(&image, 400.0, 400.0, 8_000_000, max_bytes, &[]).unwrap();
+        assert!(
+            prepared.len() <= max_bytes,
+            "{} bytes > {max_bytes}",
+            prepared.len()
+        );
+        let reader = png::Decoder::new(Cursor::new(&prepared))
+            .read_info()
+            .unwrap();
+        let info = reader.info();
+        assert!(
+            info.width < 400 && info.height < 400,
+            "{}x{} was not downscaled",
+            info.width,
+            info.height
+        );
+        assert!(u64::from(info.width) * u64::from(info.height) <= 8_000_000);
     }
 
     #[test]

@@ -51,7 +51,13 @@ fn migration_037_drops_the_pdf_column_and_keeps_rows_and_other_columns() {
                 db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?,
                 SCHEMA_VERSION
             );
-            assert_eq!(SCHEMA_VERSION, 41);
+            // The chain has advanced past 037, so this run exercises the drop path through
+            // every later migration; derived from the list, so the next migration keeps it.
+            assert_eq!(SCHEMA_VERSION, i64::try_from(MIGRATIONS.len()).unwrap());
+            assert!(
+                i64::try_from(MIGRATIONS.len()).unwrap() > 37,
+                "037 must be inside the applied chain"
+            );
             let after = columns(db);
             let expected: Vec<String> = before.iter().filter(|c| *c != "pdf").cloned().collect();
             assert_eq!(after, expected);

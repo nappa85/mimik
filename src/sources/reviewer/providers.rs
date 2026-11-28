@@ -14,25 +14,11 @@ use serde_json::json;
 
 /// Anthropic's Messages API requires `max_tokens` on every request; the model is free text, so
 /// rig's per-model default is not always known and the request sets one.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "set by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 const ANTHROPIC_MAX_TOKENS: u64 = 32_768;
 
 /// The one page payload as a rig request: the fixed instruction as the preamble, the page's
 /// units as JSON text and the page image as base64 PNG in one user message, and the findings
 /// schema as the structured output. `OpenAI`'s Responses route always carries `store: false`.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 pub(super) fn page_request(
     reviewer: &Reviewer,
     image_png: &[u8],
@@ -66,13 +52,6 @@ pub(super) fn page_request(
 }
 
 /// Sends one request through the provider's own client and wire, over the shared transport.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "called by the send path of docs/api-reviewer-plan.md step 4"
-    )
-)]
 #[expect(
     clippy::result_large_err,
     reason = "the error type is rig's `ProviderError`"

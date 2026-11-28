@@ -112,7 +112,9 @@ async fn the_settings_row_round_trips_and_defaults_when_empty() {
     let store = Store::open(&dir.path().join("private.sqlite3")).unwrap();
     let settings = store.reviewer_settings().await.unwrap();
     assert_eq!(settings.provider, Provider::Mistral);
-    assert_eq!(settings.base_url, "https://api.mistral.ai");
+    // The default base URL as the validated `Url` serializes it (a bare host gains its slash),
+    // the same string a reviewer built from the defaults carries.
+    assert_eq!(settings.base_url, "https://api.mistral.ai/");
     assert_eq!(settings.model, "");
     assert_eq!(settings.changed_at, 0);
     let valid = settings::validate(
