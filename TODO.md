@@ -141,8 +141,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
    at each llama.cpp pin change (`tools/assist_gpu_live.py`); a trace of the GPU path on another
    driver (AMDVLK, Intel, NVIDIA) for ASSIST-L44/L45; the superseding-job (cancel) timings on CPU and GPU with the fixed
    helper.
-4. Browser smoke: the htmx origin/content-type refusal checks that kept the draft covered
-   only the removed native editor; re-point them at runtime sheet unit forms (sheet-assist.js).
 
 ## Blockers
 

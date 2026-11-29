@@ -1609,6 +1609,46 @@ def run_assist_js_browser(page, campaign, version):
     armour.fill("7")
     saved_by(page, lambda: armour.press("Enter"), "/fields/armour")
 
+    # The POST guard (auth::post_origin): a foreign Origin is 403, a JSON content type 415.
+    # The script keeps the draft and says why; nothing is saved.
+    for overrides, status, message in [
+        ({"origin": "https://example.com"}, 403, "can no longer be edited from this page"),
+        ({"content-type": "application/json"}, 415, "Not saved (HTTP 415)"),
+    ]:
+
+        def change_headers(route, request, overrides=overrides):
+            route.fulfill(response=route.fetch(headers={**request.headers, **overrides}))
+
+        page.route("**/fields/armour", change_headers)
+        armour.fill("13")
+        # A bare status from the middleware, not the JSON answer `saved_by` checks.
+        with page.expect_response(
+            lambda response: response.request.method == "POST"
+            and urlsplit(response.url).path.endswith("/fields/armour")
+        ) as refused:
+            armour.press("Enter")
+        settled(page)
+        page.wait_for_timeout(300)
+        require(refused.value.status == status, f"Expected {status}, got {refused.value.status}")
+        page.unroute("**/fields/armour", change_headers)
+        alert = page.locator('form[action$="/fields/armour"] .entry-alert')
+        require(
+            armour.input_value() == "13" and message in alert.inner_text(),
+            f"A {status} refusal of a field save lost the draft or did not say why",
+        )
+        check = context.new_page()
+        check.goto(sheet)
+        require(
+            check.locator("#v2").input_value() == "7",
+            f"A {status} refusal of a field save changed the saved value",
+        )
+        check.close()
+    # Back to the last change the Undo checks below expect (12 to 7).
+    armour.fill("12")
+    saved_by(page, lambda: armour.press("Enter"), "/fields/armour")
+    armour.fill("7")
+    saved_by(page, lambda: armour.press("Enter"), "/fields/armour")
+
     # Undo clicked while that field's save is on its way: the save replaces the change it
     # would undo, so nothing is undone (never another note's Undo), and the page says so.
     held = []
