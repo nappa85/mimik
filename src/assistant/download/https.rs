@@ -18,9 +18,9 @@ use reqwest::{
     redirect::Policy,
 };
 use rig_core::http_client::{self, HttpClientExt, LazyBody, MultipartForm, StreamingResponse};
-#[cfg(test)]
+#[cfg(any(test, feature = "dev-endpoint"))]
 use rustls::pki_types::CertificateDer;
-#[cfg(test)]
+#[cfg(any(test, feature = "dev-endpoint"))]
 use std::collections::HashMap;
 use std::{
     future::Future,
@@ -274,16 +274,17 @@ fn system_lookup() -> Lookup {
 pub(crate) struct Resolver {
     policy: AddressPolicy,
     lookup: Lookup,
-    /// Fixed addresses, bypassing the policy. Test-only: the field does not exist in a
-    /// non-test build, so production cannot skip the policy.
-    #[cfg(test)]
+    /// Fixed addresses, bypassing the policy. Test-only and `dev-endpoint`-only (the browser
+    /// check's fake provider): the field does not exist in a release build, so production
+    /// cannot skip the policy.
+    #[cfg(any(test, feature = "dev-endpoint"))]
     overrides: HashMap<String, SocketAddr>,
 }
 
 impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().trim_end_matches('.').to_ascii_lowercase();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "dev-endpoint"))]
         if let Some(address) = self.overrides.get(&host).copied() {
             return Box::pin(async move { Ok(Box::new(std::iter::once(address)) as Addrs) });
         }
@@ -308,8 +309,9 @@ impl Resolve for Resolver {
 pub enum Roots {
     /// The operating system's trust store, through the platform verifier.
     Platform,
-    /// Exactly these certificates and nothing else (tests).
-    #[cfg(test)]
+    /// Exactly these certificates and nothing else (tests, and `dev-endpoint` builds through
+    /// `--reviewer-dev-ca`).
+    #[cfg(any(test, feature = "dev-endpoint"))]
     Only(Vec<CertificateDer<'static>>),
 }
 
@@ -332,9 +334,10 @@ pub struct Transport {
     pub roots: Roots,
     pub addresses: AddressPolicy,
     pub lookup: Option<Lookup>,
-    /// Fixed addresses for the resolver, bypassing the address policy. Test-only (the fake
-    /// server's): in a non-test build the field does not exist, so it cannot skip the policy.
-    #[cfg(test)]
+    /// Fixed addresses for the resolver, bypassing the address policy. Test-only and
+    /// `dev-endpoint`-only (the browser check's fake provider): in a release build the field
+    /// does not exist, so it cannot skip the policy.
+    #[cfg(any(test, feature = "dev-endpoint"))]
     pub overrides: HashMap<String, SocketAddr>,
     pub proxy: ProxyMode,
     pub connect_timeout: Duration,
@@ -353,7 +356,7 @@ fn tls_config(roots: &Roots) -> Result<rustls::ClientConfig, Error> {
             .with_platform_verifier()
             .map_err(|_| Error::NoTrustStore)?
             .with_no_client_auth(),
-        #[cfg(test)]
+        #[cfg(any(test, feature = "dev-endpoint"))]
         Roots::Only(certificates) => {
             let mut store = rustls::RootCertStore::empty();
             for certificate in certificates {
@@ -378,8 +381,28 @@ impl Transport {
             roots: Roots::Platform,
             addresses: AddressPolicy::Public,
             lookup: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "dev-endpoint"))]
             overrides: HashMap::new(),
+            proxy: ProxyMode::Direct,
+            connect_timeout: CONNECT_TIMEOUT,
+            read_timeout: None,
+            user_agent: concat!("mimik-reviewer/", env!("CARGO_PKG_VERSION")).to_owned(),
+        }
+    }
+
+    /// A `dev-endpoint` build's reviewer transport (`--reviewer-dev-resolve`/`--reviewer-dev-ca`):
+    /// exactly `roots` are trusted and each host in `overrides` resolves to its fixed address,
+    /// which bypasses the address policy for that host alone — every other host stays
+    /// public-only, so the shipped policy is not weakened. No proxy, no redirects, the same
+    /// timeouts and user agent as [`Self::reviewer`]. Never compiled into a release build.
+    #[cfg(feature = "dev-endpoint")]
+    #[must_use]
+    pub fn reviewer_development(roots: Roots, overrides: HashMap<String, SocketAddr>) -> Self {
+        Self {
+            roots,
+            addresses: AddressPolicy::Public,
+            lookup: None,
+            overrides,
             proxy: ProxyMode::Direct,
             connect_timeout: CONNECT_TIMEOUT,
             read_timeout: None,
@@ -398,7 +421,7 @@ impl Transport {
         let resolver: Arc<dyn Resolve> = Arc::new(Resolver {
             policy: self.addresses,
             lookup: self.lookup.clone().unwrap_or_else(system_lookup),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "dev-endpoint"))]
             overrides: self.overrides.clone(),
         });
         let mut headers = HeaderMap::new();
@@ -445,6 +468,22 @@ fn is_domain_name(name: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     })
+}
+
+/// Whether `host` is a domain name the way [`check_url`] checks a base URL's host: parsed as a
+/// URL host it must be a domain (the URL parser turns `127.1`, `0x7f.1`, `2130706433`,
+/// `127.0.0.1` and `[::1]` into IP hosts) with valid labels. Used by the `dev-endpoint` build's
+/// `--reviewer-dev-resolve` parsing.
+#[cfg(feature = "dev-endpoint")]
+#[must_use]
+pub fn is_url_domain_host(host: &str) -> bool {
+    match Url::parse(&format!("https://{host}/")) {
+        Ok(url) => match url.host() {
+            Some(url::Host::Domain(name)) => is_domain_name(name),
+            _ => false,
+        },
+        Err(_) => false,
+    }
 }
 
 /// Checks a URL the way a base URL is checked: HTTPS, a domain name, no userinfo.

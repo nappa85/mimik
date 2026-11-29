@@ -111,10 +111,11 @@ struct Inner {
     gate: Mutex<()>,
     control: Mutex<Option<Running>>,
     singleton: bool,
-    /// Test-only: the transport the manager's `build` uses in `start`, so a route test's send
-    /// reaches its fake provider through the manager instead of a process-wide static. The
-    /// field does not exist in a non-test build, which always builds the shipped transport.
-    #[cfg(test)]
+    /// The transport the manager's `build` uses in `start`, when the manager was opened with
+    /// one: a test build's route-test fake provider, or a `dev-endpoint` build's
+    /// `--reviewer-dev-*` flags. `None` means the shipped transport. The field does not exist
+    /// in a release build, which always builds the shipped transport.
+    #[cfg(any(test, feature = "dev-endpoint"))]
     transport: Option<https::Transport>,
     /// Test hook, per manager (so parallel job tests cannot consume each other's flag): when
     /// set, the next page's work panics once, to prove a panicking job still settles and
@@ -212,11 +213,7 @@ impl Manager {
         if MANAGER_OPEN.swap(true, Ordering::AcqRel) {
             return Err(AppError::Conflict);
         }
-        #[cfg(not(test))]
-        let result = Self::initialize(store, Arc::new(binding::NoSourceExclusions), true).await;
-        #[cfg(test)]
-        let result =
-            Self::initialize(store, Arc::new(binding::NoSourceExclusions), true, None).await;
+        let result = Self::open_singleton(store).await;
         match result {
             Ok(manager) => Ok(manager),
             Err(error) => {
@@ -226,18 +223,34 @@ impl Manager {
         }
     }
 
-    /// Test seam: [`Self::open`] over an explicit transport, which the manager keeps and uses
-    /// for the `build` its `start` runs — a route test's send reaches its fake provider through
-    /// the manager, with no process-wide static a concurrent test could arm or disarm. Like
+    /// The singleton open's `initialize` call: without a transport in a release build, with an
+    /// optional one in test and `dev-endpoint` builds.
+    #[cfg(not(any(test, feature = "dev-endpoint")))]
+    async fn open_singleton(store: Store) -> Result<Self, AppError> {
+        Self::initialize(store, Arc::new(binding::NoSourceExclusions), true).await
+    }
+
+    /// The singleton open's `initialize` call, in a build that carries a transport seam.
+    #[cfg(any(test, feature = "dev-endpoint"))]
+    async fn open_singleton(store: Store) -> Result<Self, AppError> {
+        Self::initialize(store, Arc::new(binding::NoSourceExclusions), true, None).await
+    }
+
+    /// [`Self::open`] over an explicit transport, which the manager keeps and uses for the
+    /// `build` its `start` runs — a route test's send reaches its fake provider through the
+    /// manager, with no process-wide static a concurrent test could arm or disarm, and a
+    /// `dev-endpoint` build's `main` opens its one manager over the `--reviewer-dev-*`
+    /// transport the same way (`development::open_manager`, once at startup). Like
     /// [`Self::with_exclusions`] this is a non-singleton manager: it never touches the
-    /// process-wide `MANAGER_OPEN` guard (only production's [`Self::open`] does), so a test whose
-    /// stalled job keeps its manager alive until its runtime is dropped cannot make another
-    /// test's `open_with_transport` fail with `Conflict`. Test builds only: the field and this
-    /// constructor do not exist in a shipping build.
+    /// process-wide `MANAGER_OPEN` guard (only production's [`Self::open`] does), so the dev
+    /// manager skips the singleton guard and `main` opens it once, and a test whose stalled
+    /// job keeps its manager alive until its runtime is dropped cannot make another test's
+    /// `open_with_transport` fail with `Conflict`. Available in test builds and in
+    /// `dev-endpoint` builds; the field and this constructor do not exist in a release build.
     ///
     /// # Errors
     /// A database failure.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "dev-endpoint"))]
     pub(crate) async fn open_with_transport(
         store: Store,
         transport: https::Transport,
@@ -333,7 +346,7 @@ impl Manager {
         store: Store,
         exclusions: Arc<dyn binding::SourceExclusions>,
         singleton: bool,
-        #[cfg(test)] transport: Option<https::Transport>,
+        #[cfg(any(test, feature = "dev-endpoint"))] transport: Option<https::Transport>,
     ) -> Result<Self, AppError> {
         store
             .run(|db| {
@@ -362,7 +375,7 @@ impl Manager {
                 gate: Mutex::new(()),
                 control: Mutex::new(None),
                 singleton,
-                #[cfg(test)]
+                #[cfg(any(test, feature = "dev-endpoint"))]
                 transport,
                 #[cfg(test)]
                 panic_pages: AtomicBool::new(false),
@@ -425,18 +438,15 @@ impl Manager {
     }
 
     /// The reviewer [`Self::start`] builds: over the transport the manager was opened with in a
-    /// test build (a route test's fake provider), over the shipped one otherwise.
+    /// test or `dev-endpoint` build (a route test's fake provider, or the `--reviewer-dev-*`
+    /// loopback fake), over the shipped one otherwise.
     async fn build_reviewer(&self) -> Result<Option<Reviewer>, AppError> {
-        #[cfg(test)]
-        let built = super::build_on(
-            self.store(),
-            self.inner
-                .transport
-                .clone()
-                .unwrap_or_else(https::Transport::reviewer),
-        )
-        .await;
-        #[cfg(not(test))]
+        #[cfg(any(test, feature = "dev-endpoint"))]
+        let built = match self.inner.transport.clone() {
+            Some(transport) => super::build_on(self.store(), transport).await,
+            None => super::build(self.store()).await,
+        };
+        #[cfg(not(any(test, feature = "dev-endpoint")))]
         let built = super::build(self.store()).await;
         built
     }

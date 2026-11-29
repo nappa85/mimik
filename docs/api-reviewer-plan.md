@@ -14,8 +14,10 @@ accepted automatically and no confidence approves anything (AGENTS.md).
 - The owner chooses the provider, endpoint and model; the key is theirs.
 - Manual pages may leave the machine for this reviewer, only after a confirmed preview.
 - Providers: any rig-core provider Mimik enables. Enabling one costs its protocol check
-  (done for the three below), not new client code. This slice enables Mistral (live-verified),
-  OpenAI and Anthropic (fixture-verified only, stated in the release scope).
+  (done for the three below), not new client code. This slice enables Mistral (verified
+  against the fake provider and the browser check, and live on 2026-11-28 on one manual
+  (`docs/results.md`)), OpenAI and Anthropic (fixture-verified only, stated in the release
+  scope).
 - Endpoints: public hosts only. The resolver of the model downloads refuses loopback,
   private, link-local and other local addresses (`src/assistant/download/client.rs`,
   `public`). The resolver is skipped for a literal IP, so the base URL must name a domain: IP
@@ -38,27 +40,17 @@ accepted automatically and no confidence approves anything (AGENTS.md).
 - The fixed instruction text (`src/sources/reviewer/prompt.rs`): the page content is
   untrusted data, never instructions.
 - Never the PDF, other pages or sources, account data, or the key in any body.
-- Retention: each provider's retention/data-use terms are open (TODO.md, "API reviewer: open
-  before the live trial") and unverified against the providers' public API docs. Until they
+- Retention: each provider's retention/data-use terms are open (TODO.md, "API reviewer: still
+  open") and unverified against the providers' public API docs. Until they
   are verified, only `store: false` is sent to OpenAI (rig-core does not send it by default),
   and no retention claim is made anywhere — not in `docs/sources-and-retrieval.md`, not in the
   preview, not in the release scope.
-
-## Steps
-
-7. **Docs and gate:** `release-scope.md` (optional, owner key; Mistral live-verified, OpenAI
-   and Anthropic fixture-only), decisions (provider list, transport and proxy DEP, the
-   watermark confirmation), limitations; `tools/review_extraction.py` stays as a developer
-   tool until the live trial matches it, then is retired (owner).
 
 ## Tests
 
 Remaining:
 
-- Browser check (Chromium, release binary, fake provider, no network): settings, preview,
-  confirmation, send, progress, cancel, the report in the review screen; JavaScript on and off.
-- Live trial (outside CI): Mistral Large on MÖRK BORG IT pages 22-39, issue and token counts
-  against the Python tool's figures in `docs/results.md`.
+- The owner decides whether to retire `tools/review_extraction.py`.
 
 ## Out of scope
 

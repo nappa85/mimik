@@ -233,6 +233,14 @@ jobs:
             --mount "type=bind,src=$PWD/dev-endpoint/mimik,dst=/app/mimik-dev,readonly" \
             --mount "type=bind,src=$PWD/smoke-source,dst=/fixture,readonly" \
             mimik-browser /checks/assist_model_browser.py /app/mimik-dev --fixture /fixture
+      - name: Offline browser check of the API reviewer against a fake HTTPS provider
+        run: |
+          chmod 0755 dev-endpoint/mimik
+          docker run --rm --network=none --cpus=2 --memory=4g --shm-size=1g --pids-limit=1024 \
+            --cap-drop=ALL --security-opt=no-new-privileges --entrypoint python \
+            --mount "type=bind,src=$PWD/dev-endpoint/mimik,dst=/app/mimik-dev,readonly" \
+            --mount "type=bind,src=$PWD/smoke-source,dst=/fixture,readonly" \
+            mimik-browser /checks/reviewer_browser.py /app/mimik-dev --fixture /fixture
 
       - name: Offline browser check of source uploads with the synthetic development worker
         run: |

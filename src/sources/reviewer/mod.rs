@@ -12,6 +12,10 @@
 //! one-at-a-time send job that validates each reply and saves the succeeded pages as one v2
 //! report. The routes and the page that call them live in `src/auth/source_reviewer.rs`.
 pub(crate) mod binding;
+/// The `dev-endpoint` build's development flags (`--reviewer-dev-resolve`/`--reviewer-dev-ca`),
+/// never compiled into a release.
+#[cfg(feature = "dev-endpoint")]
+pub mod development;
 mod findings;
 pub mod job;
 pub(crate) mod key;
@@ -271,8 +275,10 @@ pub(crate) async fn build(store: &crate::Store) -> Result<Option<Reviewer>, crat
 }
 
 /// [`build`] over an explicit transport: a test build's job manager passes the one it was
-/// opened with (a route test's fake provider), so a send reaches it through the manager — no
-/// process-wide static, so a concurrently running test's `build` is not affected.
+/// opened with (a route test's fake provider), and a `dev-endpoint` build's manager the one
+/// built from `--reviewer-dev-resolve`/`--reviewer-dev-ca` (`development::open_manager`), so a
+/// send reaches its fake provider through the manager — no process-wide static, so a
+/// concurrently running `build` is not affected.
 ///
 /// # Errors
 /// As [`build`].
