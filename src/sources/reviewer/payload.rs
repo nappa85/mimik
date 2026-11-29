@@ -370,6 +370,7 @@ fn build_page(
         row.width_points,
         row.height_points,
         provider.image_max_pixels(),
+        provider.image_max_side(),
         provider.image_max_bytes(),
         exclusions,
     )?;

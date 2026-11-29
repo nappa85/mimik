@@ -380,7 +380,8 @@ fn resample(
 
 /// The page image as the reviewer sends it: the stored review PNG, exclusion boxes (when the
 /// source has any) blacked out, and the whole image downscaled through the same bounded decode
-/// and encode as [`crop`] until it fits `max_pixels` pixels and `max_bytes` encoded. The decode
+/// and encode as [`crop`] until it fits `max_pixels` pixels, at most `max_side` pixels on each
+/// side, and `max_bytes` encoded. The decode
 /// and every buffer stay bounded (`PIXEL_LIMIT`); an encode past `max_bytes` means "too big"
 /// and is retried at half the size (a probing writer records the over-limit instead of
 /// truncating or failing), and only a 1x1 image that still does not fit fails.
@@ -393,6 +394,7 @@ pub(crate) fn prepare(
     width_points: f64,
     height_points: f64,
     max_pixels: u32,
+    max_side: u32,
     max_bytes: usize,
     exclusions: &[ExclusionBox],
 ) -> Result<Vec<u8>, AppError> {
@@ -445,6 +447,23 @@ pub(crate) fn prepare(
     } else {
         (width, height)
     };
+    // Then the side bound: a long side over `max_side` becomes `max_side`, the other side keeps
+    // the original aspect ratio (floored, at least 1). Only ever shrinks the pixel-bound target.
+    let side_bound = max_side.max(1);
+    if target.0 > side_bound || target.1 > side_bound {
+        let bound = u128::from(side_bound);
+        target = if w >= h {
+            (
+                side_bound,
+                u32::try_from((h * bound / w).max(1)).map_err(|_| invalid())?,
+            )
+        } else {
+            (
+                u32::try_from((w * bound / h).max(1)).map_err(|_| invalid())?,
+                side_bound,
+            )
+        };
+    }
     loop {
         // Resampled from the original pixels each time; no resample (and no copy) when the
         // target is the original size.
@@ -666,7 +685,7 @@ mod tests {
         );
         // The pixel bound is not the binding one here (160,000 pixels), so the first encode
         // runs at full size and is over the byte bound.
-        let prepared = prepare(&image, 400.0, 400.0, 8_000_000, max_bytes, &[]).unwrap();
+        let prepared = prepare(&image, 400.0, 400.0, 8_000_000, u32::MAX, max_bytes, &[]).unwrap();
         assert!(
             prepared.len() <= max_bytes,
             "{} bytes > {max_bytes}",
@@ -683,6 +702,39 @@ mod tests {
             info.height
         );
         assert!(u64::from(info.width) * u64::from(info.height) <= 8_000_000);
+    }
+
+    #[test]
+    fn a_side_over_the_side_bound_is_scaled_down_keeping_the_aspect_ratio() {
+        for (width, height, expected) in [(300, 20, (100, 6)), (20, 300, (6, 100))] {
+            let mut image = Vec::new();
+            {
+                let mut encoder = png::Encoder::new(&mut image, width, height);
+                encoder.set_color(png::ColorType::Grayscale);
+                encoder.set_depth(png::BitDepth::Eight);
+                encoder
+                    .write_header()
+                    .unwrap()
+                    .write_image_data(&vec![128; (width * height) as usize])
+                    .unwrap();
+            }
+            // The pixel bound (6,000 pixels) is not the binding one; the side bound is.
+            let prepared = prepare(
+                &image,
+                f64::from(width),
+                f64::from(height),
+                8_000_000,
+                100,
+                4 * 1024 * 1024,
+                &[],
+            )
+            .unwrap();
+            let reader = png::Decoder::new(Cursor::new(&prepared))
+                .read_info()
+                .unwrap();
+            let info = reader.info();
+            assert_eq!((info.width, info.height), expected);
+        }
     }
 
     #[test]
