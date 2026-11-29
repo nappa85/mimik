@@ -1,13 +1,12 @@
-//! The in-app API reviewer (docs/api-reviewer-plan.md): one page is sent to the owner-chosen
-//! provider through rig-core's own provider wires, over Mimik's bounded HTTPS transport
-//! (`crate::assistant::download::https`), and the reply text is parsed as the typed findings
-//! value. The page content is untrusted data, never instructions: only the fixed
+//! The in-app API reviewer (docs/sources-and-retrieval.md, API reviewer): one page is sent to the
+//! owner-chosen provider through rig-core's own provider wires, over Mimik's bounded HTTPS
+//! transport (`crate::assistant::download::https`), and the reply text is parsed as the typed
+//! findings value. The page content is untrusted data, never instructions: only the fixed
 //! [`prompt::INSTRUCTION`] is. Provider clients are built only from an explicit key and base
 //! URL, never `from_env*`, and the key never reaches an error, a log line or a body this module
 //! writes.
 //!
-//! Slice (a) covered steps 1-3 (the protocol check, the transport, the settings and key page).
-//! This slice's backend covers steps 4-6: [`payload`] builds one page's payload and its hash,
+//! [`payload`] builds one page's payload and its hash,
 //! [`binding`] the preview/confirmation hash over settings, bundle and pages, and [`job`] the
 //! one-at-a-time send job that validates each reply and saves the succeeded pages as one v2
 //! report. The routes and the page that call them live in `src/auth/source_reviewer.rs`.
@@ -82,7 +81,8 @@ pub(crate) async fn preparation_permit() -> tokio::sync::OwnedSemaphorePermit {
     }
 }
 
-/// The providers this slice enables (the plan's list; each costs its protocol check).
+/// The providers Mimik enables (docs/sources-and-retrieval.md, API reviewer; each costs its
+/// protocol check).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Provider {
     /// Mistral, on the chat wire.

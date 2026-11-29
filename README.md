@@ -26,9 +26,10 @@ licensed under AGPL-3.0-only; see `LICENSE` and the licensing section of the
   suggestions and "Which one?" ([assisted entry](docs/assisted-entry.md)).
 - **Sources.** Owner-supplied manuals are imported locally with page images, preserved tables
   and a review history ([sources and retrieval](docs/sources-and-retrieval.md)). In normal
-  operation manuals never leave the machine; the optional extraction reviewer
-  (`tools/review_extraction.py`), when explicitly invoked, sends page blocks and page images to
-  the HTTPS endpoint the owner selects.
+  operation manuals never leave the machine; the optional in-app API reviewer (the "API
+  reviewer" section of [sources and retrieval](docs/sources-and-retrieval.md)), after a
+  confirmed preview, sends chosen page images and extracted blocks to the HTTPS endpoint and
+  model the owner configures, with the owner's own key.
 - **Optional local model assistant** (`--assistant`, off by default): a pinned llama.cpp
   server run as a confined child proposes readings and reminders that the player confirms;
   proof-of-concept quality, not certified ([model runtime](docs/model-runtime.md),

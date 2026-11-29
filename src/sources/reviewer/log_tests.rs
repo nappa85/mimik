@@ -1,4 +1,5 @@
-//! The plan's Tests -> Key, log part (docs/api-reviewer-plan.md): a capturing `tracing`
+//! The key-never-logged rule of docs/sources-and-retrieval.md's API reviewer section
+//! (L-SRC-13): a capturing `tracing`
 //! subscriber at TRACE runs for the whole `review_page` call against the fake server, and no
 //! 8-character substring of the dummy key may appear in anything captured. `tracing-subscriber`
 //! is not a dependency of Mimik, so this is a minimal `Subscriber` that records each event's and

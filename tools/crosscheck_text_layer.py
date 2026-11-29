@@ -14,8 +14,8 @@ dropped) and aligned with the unit's OCR words. Two kinds of suggestion result:
 - unread: three or more text-layer words inside the box that the OCR text does not contain,
   a sign of skipped lines (or of overlapping boxes); no correction is suggested.
 
-The report has the shape of `review_extraction.py`'s and is a suggestion only: nothing is
-applied, and no review state changes. Runs in the extraction container (pdftext).
+The report is a v2 suggestion report and a suggestion only: nothing is applied, and no review
+state changes. Runs in the extraction container (pdftext).
 
 usage: crosscheck_text_layer.py BUNDLE --pdf FILE
 """
@@ -31,13 +31,13 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from review_extraction import (
+from source_bundle import digest
+from suggestion_report import (
     validate_report_append,
     validate_report_findings,
     validate_report_origin,
     write_report,
 )
-from source_bundle import digest
 
 SIMILAR = 0.6
 SHADOW_POINTS = 3

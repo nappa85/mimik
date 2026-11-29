@@ -1,4 +1,5 @@
-//! Protocol fixtures (docs/api-reviewer-plan.md step 1): each enabled provider runs against a
+//! Protocol fixtures (docs/sources-and-retrieval.md, API reviewer — what rig sends, per
+//! provider): each enabled provider runs against a
 //! local HTTPS fake server, and the recorded request body, the headers and the replies are
 //! asserted. The key is a dummy; no real provider is contacted and no environment key is read.
 use super::*;
@@ -297,7 +298,7 @@ async fn reviewer_non_json_replies_fail_the_page_with_the_fixed_message() {
     }
 }
 
-/// `build` (step 4's entry): no reviewer until a key and a model are set, then one over the
+/// `build` (the send path's entry): no reviewer until a key and a model are set, then one over the
 /// shipped transport; a stored base URL that is refused again at build time fails with a fixed
 /// message. No request is sent here.
 #[tokio::test]
@@ -387,7 +388,7 @@ fn reviewer_findings_schema_is_strict_compatible() {
         issue["properties"]["suggested_correction"]["type"],
         serde_json::json!(["string", "null"])
     );
-    // No length or count bounds are sent; they stay in validate_page (step 6).
+    // No length or count bounds are sent; they stay in validate_page.
     let text = schema.to_string();
     for keyword in [
         "maxLength",

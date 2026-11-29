@@ -1,7 +1,8 @@
-//! The shared HTTPS client (docs/api-reviewer-plan.md step 2, DEP corrected: the HTTP client
-//! crate is in the tree): rustls with the `ring` provider and the platform verifier (test roots
-//! in test builds), a resolver that refuses local addresses, no proxy for the reviewer, no
-//! redirects, identity encoding only, response bodies bounded at [`BODY_LIMIT`] plain and
+//! The shared HTTPS client (the API reviewer's transport, docs/sources-and-retrieval.md; the
+//! HTTP client crate is in the tree): rustls with the `ring` provider and the platform
+//! verifier (test roots in test builds), a resolver that refuses local addresses, no proxy for
+//! the reviewer, no redirects, identity encoding only, response bodies bounded at
+//! [`BODY_LIMIT`] plain and
 //! streamed, and errors that never carry a URL, a credential header or a body. The model
 //! downloads (`client.rs`) and the API reviewer (`crate::sources::reviewer`) both build on it.
 //!
@@ -36,7 +37,7 @@ pub const BODY_LIMIT: usize = 4 * 1024 * 1024;
 /// The connect timeout of the reviewer's client.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The per-page total budget, including any retry: the caller's, applied around one page's
-/// whole call (the job of docs/api-reviewer-plan.md step 5 owns it).
+/// whole call (the reviewer job of docs/sources-and-retrieval.md's API reviewer section owns it).
 pub const PAGE_BUDGET: Duration = Duration::from_secs(300);
 
 /// An error of this module. Its text never holds a URL, a key, an `Authorization` header or a

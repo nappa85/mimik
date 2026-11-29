@@ -1,4 +1,5 @@
-//! Step 4's binding (docs/api-reviewer-plan.md step 4): the preview builds every selected
+//! The send path's binding (docs/sources-and-retrieval.md, API reviewer — the send path,
+//! binding): the preview builds every selected
 //! page's payload hash and one hash over the settings (provider, base URL, model, key identity —
 //! never the key bytes), the source's bundle hash and every page's payload hash. "Send" carries
 //! that hash and the server rebuilds everything through [`confirm`] and refuses a mismatch.

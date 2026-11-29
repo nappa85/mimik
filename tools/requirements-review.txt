@@ -1,3 +1,2 @@
-# Optional dotenv support for the Python review prototype (BSD-3-Clause).
-python-dotenv==1.2.1
+# jsonschema for the Python report helpers and their tests (Apache-2.0).
 jsonschema==4.25.1

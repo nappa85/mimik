@@ -1,4 +1,5 @@
-//! `/admin/reviewer` through the full auth router (docs/api-reviewer-plan.md step 3): Owner
+//! `/admin/reviewer` through the full auth router (docs/sources-and-retrieval.md, API
+//! reviewer): Owner
 //! only (players and anonymous refused), CSRF-checked forms, the settings row with its
 //! validation, the key file's modes, replace and delete, the key never shown back, and a
 //! backup of the database plus the `sources/` folder excluding `secrets/`. The key is a

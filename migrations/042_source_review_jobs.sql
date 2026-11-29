@@ -1,4 +1,5 @@
--- The in-app API reviewer's job storage (docs/api-reviewer-plan.md step 5, migration 042):
+-- The in-app API reviewer's job storage (docs/sources-and-retrieval.md, API reviewer — the
+-- send path; migration 042):
 -- one reviewer job at a time for the install, one row per selected page. The job columns
 -- (source, binding hash, the source's bundle and PDF hashes as they were at start, endpoint,
 -- requested model, state, reason, times) repeat on every row of the job so one DELETE by job id

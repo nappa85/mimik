@@ -1,73 +1,35 @@
-import io
 import json
-import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
-import review_extraction
-from review_extraction import resolve_api_key, v2_findings, validate_findings
+import suggestion_report
 from source_bundle import digest, page_blocks, parse_pages, review_units, verify_bundle, write_json
+
+try:
+    from jsonschema import Draft202012Validator
+except ImportError:
+    Draft202012Validator = None
+
+HAS_JSONSCHEMA = Draft202012Validator is not None
 
 
 class SourceReviewTests(unittest.TestCase):
-    def test_reply_text_joins_text_chunks_and_drops_reasoning(self):
-        # Reasoning models (Mistral Large) return content as typed chunks.
-        chunks = [
-            {"type": "thinking", "thinking": [{"type": "text", "text": "not the answer"}]},
-            {"type": "text", "text": '{"summary": '},
-            {"type": "text", "text": '"ok"}'},
-        ]
-        self.assertEqual(review_extraction.reply_text(chunks), '{"summary": "ok"}')
-        self.assertEqual(review_extraction.reply_text('{"a": 1}'), '{"a": 1}')
-        for bad in (None, 3, [{"type": "thinking", "thinking": []}]):
-            with self.assertRaises(ValueError):
-                review_extraction.reply_text(bad)
+    def closed_findings(self, *, actions=True):
+        """Hand-built findings in the closed emitted subset, like the producer's."""
+        issue = {
+            "block_id": "/page/29/Table/1",
+            "kind": "text",
+            "description": "Read image",
+            "suggested_correction": "Advice",
+        }
+        if actions:
+            issue["action"] = "correction"
+        return {"summary": "Fixture", "needs_visual_review": True, "issues": [issue]}
 
     def test_model_origin_accepts_exact_importer_byte_boundary(self):
         for name in ("x" * 91, "é" * 45 + "x"):
-            review_extraction.validate_report_origin("reviewer", name)
-
-    def test_invalid_model_origin_is_refused_before_credentials_or_requests(self):
-        for model in (
-            "x" * 92,
-            "x" * 95,
-            "é" * 46,
-            "bad\nname",
-            "bad\x7fname",
-            "bad\x85name",
-        ):
-            with (
-                self.subTest(model=model),
-                patch.object(
-                    sys,
-                    "argv",
-                    [
-                        "review",
-                        "unused",
-                        "--pdf",
-                        "unused.pdf",
-                        "--pages",
-                        "1",
-                        "--api-url",
-                        "https://example.invalid",
-                        "--model",
-                        model,
-                    ],
-                ),
-                patch.object(
-                    review_extraction,
-                    "resolve_api_key",
-                    side_effect=AssertionError("credentials accessed"),
-                ) as key,
-                patch.object(review_extraction.urllib.request, "build_opener") as request,
-            ):
-                with self.assertRaisesRegex(ValueError, "origin"):
-                    review_extraction.main()
-                key.assert_not_called()
-                request.assert_not_called()
+            suggestion_report.validate_report_origin("reviewer", name)
 
     def setUp(self):
         self.page = {
@@ -119,124 +81,6 @@ class SourceReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_bundle(bundle, pdf)
 
-    def test_model_cannot_cite_invented_blocks_or_return_untyped_claims(self):
-        result = {
-            "summary": "Check the sign",
-            "needs_visual_review": True,
-            "issues": [
-                {
-                    "block_id": "/page/29/Table/1",
-                    "kind": "numeric",
-                    "description": "Potential sign error",
-                    "suggested_correction": None,
-                }
-            ],
-        }
-        validate_findings(result, self.page)
-        invalid = json.loads(json.dumps(result))
-        invalid["issues"][0]["block_id"] = "invented"
-        with self.assertRaises(ValueError):
-            validate_findings(invalid, self.page)
-        invalid = dict(result, needs_visual_review="false")
-        with self.assertRaises(ValueError):
-            validate_findings(invalid, self.page)
-
-    def test_review_schema_requires_nullable_keys_and_rejects_extra_fields(self):
-        good = {
-            "summary": "Check source",
-            "needs_visual_review": True,
-            "issues": [
-                {
-                    "block_id": None,
-                    "kind": "missing",
-                    "description": "Region absent",
-                    "suggested_correction": None,
-                }
-            ],
-        }
-        validate_findings(good, self.page)
-        for field in ["block_id", "suggested_correction"]:
-            invalid = json.loads(json.dumps(good))
-            del invalid["issues"][0][field]
-            with self.assertRaises(ValueError):
-                validate_findings(invalid, self.page)
-        with self.assertRaises(ValueError):
-            validate_findings(dict(good, unexpected="not allowed"), self.page)
-        invalid = json.loads(json.dumps(good))
-        invalid["issues"][0]["unexpected"] = "not allowed"
-        with self.assertRaises(ValueError):
-            validate_findings(invalid, self.page)
-
-    def test_v2_actions_follow_prepared_unit_shape_not_model_kind(self):
-        page = json.loads(json.dumps(self.page))
-        page["children"].append(
-            {"id": "/page/29/Section/1", "block_type": "Section", "children": []}
-        )
-        findings = {
-            "summary": "Fixture",
-            "needs_visual_review": True,
-            "issues": [
-                {
-                    "block_id": block,
-                    "kind": "reject",
-                    "description": "Read the page",
-                    "suggested_correction": text,
-                }
-                for block, text in [
-                    ("/page/29/Table/1", "Advice"),
-                    ("/page/29/Table/1", None),
-                    ("/page/29/Section/1", "Quoted text"),
-                    (None, "Unlocated"),
-                ]
-            ],
-        }
-        converted = v2_findings(findings, page)
-        self.assertEqual(
-            [i["action"] for i in converted["issues"]], ["correction", "note", "note", "note"]
-        )
-        self.assertNotIn("action", findings["issues"][0])
-        report = {
-            "schema_version": 2,
-            "state": "model_suggestions_not_verified",
-            "source_sha256": "a" * 64,
-            "bundle_sha256": "b" * 64,
-            "endpoint": "https://example.invalid",
-            "requested_model": "fixture",
-            "created_at": "2026-10-30T00:00:00Z",
-            "pages": [
-                {"pdf_page": 30, "state": "model_suggestions_not_verified", "findings": converted},
-                {
-                    "pdf_page": 31,
-                    "state": "failed",
-                    "error": "Fixture failure",
-                    "render_sha256": "c" * 64,
-                    "returned_model": None,
-                    "usage": {"tokens": 1},
-                },
-            ],
-        }
-        from jsonschema import Draft202012Validator
-
-        schemas = Path(__file__).resolve().parents[1] / "schemas"
-        v2 = Draft202012Validator(json.loads((schemas / "suggestion-report.v2.json").read_text()))
-        v2.validate(report)
-        for field in ["bundle_sha256", "action"]:
-            bad = json.loads(json.dumps(report))
-            if field == "action":
-                del bad["pages"][0]["findings"]["issues"][0][field]
-            else:
-                del bad[field]
-            self.assertFalse(v2.is_valid(bad))
-        report["schema_version"] = 1
-        del report["bundle_sha256"]
-        report["artifact_sha256"] = {"source.json": "d" * 64, "reading.md": "e" * 64}
-        for issue in report["pages"][0]["findings"]["issues"]:
-            del issue["action"]
-        v1 = Draft202012Validator(json.loads((schemas / "suggestion-report.v1.json").read_text()))
-        v1.validate(report)
-        report["pages"][0]["unexpected"] = True
-        self.assertFalse(v1.is_valid(report))
-
     def test_changed_pdf_and_unsupported_manifest_identity_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -285,79 +129,6 @@ class SourceReviewTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_bundle(bundle, pdf)
 
-    def test_dotenv_uses_dummy_keys_without_shell_execution_or_env_mutation(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {}, clear=True):
-            path = Path(temp) / ".env"
-            path.write_text(
-                'OPENAI_API_KEY="dummy-file-key"\nMIMIK_REVIEW_API_KEY=\n', encoding="utf-8"
-            )
-            self.assertEqual(resolve_api_key(path), "dummy-file-key")
-            self.assertNotIn("OPENAI_API_KEY", os.environ)
-            os.environ["OPENAI_API_KEY"] = "dummy-process-key"
-            path.write_text('MIMIK_REVIEW_API_KEY="dummy-specific-key"\n', encoding="utf-8")
-            self.assertEqual(resolve_api_key(path), "dummy-process-key")
-            del os.environ["OPENAI_API_KEY"]
-            self.assertEqual(resolve_api_key(path), "dummy-specific-key")
-            path.write_text('OPENAI_API_KEY="$(do-not-execute)"\n', encoding="utf-8")
-            self.assertEqual(resolve_api_key(path), "$(do-not-execute)")
-
-    def test_empty_unit_correction_maps_to_note(self):
-        for text in ("", " \t\n", "\u2003"):
-            findings = {
-                "summary": "Fixture",
-                "needs_visual_review": True,
-                "issues": [
-                    {
-                        "block_id": "/page/29/Table/1",
-                        "kind": "text",
-                        "description": "Read image",
-                        "suggested_correction": text,
-                    }
-                ],
-            }
-            with self.subTest(text=text):
-                self.assertEqual(v2_findings(findings, self.page)["issues"][0]["action"], "note")
-
-    def test_v2_findings_refuse_schema_and_importer_bounds(self):
-        for field, value in (
-            ("description", ""),
-            ("description", "x" * 5001),
-            ("description", " \t"),
-            ("description", "x\0y"),
-            ("suggested_correction", "x" * 20001),
-            ("suggested_correction", "x\0y"),
-            ("block_id", "é" * 257),
-        ):
-            page = json.loads(json.dumps(self.page))
-            issue = {
-                "block_id": "/page/29/Table/1",
-                "kind": "text",
-                "description": "Read image",
-                "suggested_correction": "Advice",
-            }
-            issue[field] = value
-            if field == "block_id":
-                page["children"][0]["id"] = value
-            findings = {"summary": "Fixture", "needs_visual_review": True, "issues": [issue]}
-            with (
-                self.subTest(field=field, length=len(value)),
-                self.assertRaisesRegex(ValueError, field),
-            ):
-                v2_findings(findings, page)
-
-    def test_model_page_refuses_oversized_report_with_actionable_error(self):
-        findings = {"summary": "x" * (4 * 1024 * 1024), "issues": [], "needs_visual_review": True}
-        page = self.failed_model_page(findings)
-        self.assertIn("4 MiB", page["error"])
-
-    def test_invalid_model_metadata_fails_page_without_invalid_metadata(self):
-        findings = {"summary": "Fixture", "issues": [], "needs_visual_review": True}
-        for field, value, expected in (("model", True, "returned_model"), ("usage", [], "usage")):
-            with self.subTest(field=field):
-                page = self.failed_model_page(findings, **{field: value})
-                self.assertNotIn(expected, page)
-                self.assertIn(expected, page["error"])
-
     def test_report_writer_refuses_overflow_including_failed_page_records(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "report.json"
@@ -365,71 +136,149 @@ class SourceReviewTests(unittest.TestCase):
                 "pages": [{"pdf_page": 1, "state": "failed", "error": "x" * (4 * 1024 * 1024)}]
             }
             with self.assertRaisesRegex(ValueError, "4 MiB"):
-                review_extraction.write_report(path, report)
+                suggestion_report.write_report(path, report)
             self.assertFalse(path.exists())
 
-    def test_invalid_model_findings_fail_page_with_actionable_error(self):
-        for field, value in (
-            ("description", ""),
-            ("description", "x" * 5001),
-            ("suggested_correction", "x" * 20001),
-            ("block_id", "é" * 257),
-        ):
-            issue = {
-                "block_id": "/page/29/Table/1",
-                "kind": "text",
-                "description": "Read image",
-                "suggested_correction": "Advice",
-            }
-            issue[field] = value
-            findings = {"summary": "Fixture", "needs_visual_review": True, "issues": [issue]}
-            with self.subTest(field=field, length=len(value)):
-                self.assertIn(field, self.failed_model_page(findings)["error"])
+    def test_report_append_refuses_oversized_report_with_actionable_error(self):
+        report = {"pages": []}
+        record = {
+            "pdf_page": 30,
+            "state": "model_suggestions_not_verified",
+            "findings": {
+                "summary": "x" * (4 * 1024 * 1024),
+                "issues": [],
+                "needs_visual_review": True,
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "4 MiB"):
+            suggestion_report.validate_report_append(report, record)
 
-    def failed_model_page(self, findings, **metadata):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            pdf = root / "fixture.pdf"
-            pdf.write_bytes(b"synthetic pdf")
-            write_json(root / "source.json", {"children": [self.page]})
-            write_json(
-                root / "bundle.json",
-                {"source_sha256": digest(pdf), "extraction_sha256": digest(root / "source.json")},
-            )
-            response = {"choices": [{"message": {"content": json.dumps(findings)}}], **metadata}
-            opener = MagicMock()
-            opener.open.return_value.__enter__.return_value = io.StringIO(json.dumps(response))
-            with (
-                patch.object(
-                    sys,
-                    "argv",
-                    [
-                        "review",
-                        str(root),
-                        "--pdf",
-                        str(pdf),
-                        "--pages",
-                        "30",
-                        "--api-url",
-                        "https://example.invalid/v1",
-                        "--model",
-                        "fixture",
-                    ],
-                ),
-                patch.object(review_extraction, "resolve_api_key", return_value="dummy"),
-                patch.object(
-                    review_extraction.subprocess,
-                    "run",
-                    side_effect=lambda args, **kwargs: Path(args[6]).write_bytes(b"image"),
-                ),
-                patch.object(review_extraction.urllib.request, "build_opener", return_value=opener),
+    def test_report_append_refuses_mistyped_returned_model_and_usage(self):
+        report = {"pages": []}
+        for field, value in (("returned_model", True), ("usage", [])):
+            record = {"pdf_page": 31, "state": "failed", "error": "Fixture failure"}
+            record[field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                suggestion_report.validate_report_append(report, record)
+        record = {
+            "pdf_page": 31,
+            "state": "failed",
+            "error": "Fixture failure",
+            "render_sha256": "c" * 64,
+            "returned_model": None,
+            "usage": {"tokens": 1},
+        }
+        suggestion_report.validate_report_append(report, record)
+
+    def test_report_findings_accept_the_closed_subset_with_and_without_actions(self):
+        for actions in (True, False):
+            with self.subTest(actions=actions):
+                findings = self.closed_findings(actions=actions)
+                self.assertIs(
+                    suggestion_report.validate_report_findings(findings, actions=actions), findings
+                )
+                nullable = self.closed_findings(actions=actions)
+                nullable["issues"][0]["block_id"] = None
+                nullable["issues"][0]["suggested_correction"] = None
+                if actions:
+                    nullable["issues"][0]["action"] = "note"
+                suggestion_report.validate_report_findings(nullable, actions=actions)
+
+    def test_report_findings_refuse_nul_and_blank_descriptions(self):
+        for actions in (True, False):
+            for value in ("", " \t", "\u2003", "x\0y", "x" * 5001):
+                findings = self.closed_findings(actions=actions)
+                findings["issues"][0]["description"] = value
+                with (
+                    self.subTest(actions=actions, description=repr(value)),
+                    self.assertRaisesRegex(ValueError, "description"),
+                ):
+                    suggestion_report.validate_report_findings(findings, actions=actions)
+
+    def test_report_findings_field_bounds(self):
+        for actions in (True, False):
+            for field, value in (
+                ("suggested_correction", "x" * 20001),
+                ("suggested_correction", "x\0y"),
+                ("block_id", "é" * 257),
+                ("block_id", "x\0y"),
             ):
-                with self.assertRaisesRegex(ValueError, "failed"):
-                    review_extraction.main()
-            report = json.loads(next(root.glob("api-review-*/report.json")).read_text())
-            self.assertEqual(report["pages"][0]["state"], "failed")
-            self.assertNotIn("findings", report["pages"][0])
-            return report["pages"][0]
+                findings = self.closed_findings(actions=actions)
+                findings["issues"][0][field] = value
+                with (
+                    self.subTest(actions=actions, field=field, length=len(value)),
+                    self.assertRaisesRegex(ValueError, field),
+                ):
+                    suggestion_report.validate_report_findings(findings, actions=actions)
+
+    def test_report_findings_require_the_closed_key_set_and_nullable_keys(self):
+        for actions in (True, False):
+            with self.subTest(actions=actions):
+                good = self.closed_findings(actions=actions)
+                suggestion_report.validate_report_findings(good, actions=actions)
+                for field in ("block_id", "suggested_correction"):
+                    invalid = json.loads(json.dumps(good))
+                    del invalid["issues"][0][field]
+                    with self.assertRaisesRegex(ValueError, "closed report schema"):
+                        suggestion_report.validate_report_findings(invalid, actions=actions)
+                with self.assertRaisesRegex(ValueError, "closed report schema"):
+                    suggestion_report.validate_report_findings(
+                        dict(good, unexpected="not allowed"), actions=actions
+                    )
+                invalid = json.loads(json.dumps(good))
+                invalid["issues"][0]["unexpected"] = "not allowed"
+                with self.assertRaisesRegex(ValueError, "closed report schema"):
+                    suggestion_report.validate_report_findings(invalid, actions=actions)
+                with self.assertRaisesRegex(ValueError, "closed report schema"):
+                    suggestion_report.validate_report_findings(
+                        dict(good, needs_visual_review="false"), actions=actions
+                    )
+
+    @unittest.skipUnless(HAS_JSONSCHEMA, "needs the jsonschema package")
+    def test_suggestion_report_schema_files_match_model_and_v1_reports(self):
+        schemas = Path(__file__).resolve().parents[1] / "schemas"
+        v2 = Draft202012Validator(json.loads((schemas / "suggestion-report.v2.json").read_text()))
+        report = {
+            "schema_version": 2,
+            "state": "model_suggestions_not_verified",
+            "source_sha256": "a" * 64,
+            "bundle_sha256": "b" * 64,
+            "endpoint": "https://example.invalid",
+            "requested_model": "fixture",
+            "created_at": "2026-10-30T00:00:00Z",
+            "pages": [
+                {
+                    "pdf_page": 30,
+                    "state": "model_suggestions_not_verified",
+                    "findings": self.closed_findings(),
+                },
+                {
+                    "pdf_page": 31,
+                    "state": "failed",
+                    "error": "Fixture failure",
+                    "render_sha256": "c" * 64,
+                    "returned_model": None,
+                    "usage": {"tokens": 1},
+                },
+            ],
+        }
+        v2.validate(report)
+        for field in ("bundle_sha256", "action"):
+            bad = json.loads(json.dumps(report))
+            if field == "action":
+                del bad["pages"][0]["findings"]["issues"][0][field]
+            else:
+                del bad[field]
+            self.assertFalse(v2.is_valid(bad))
+        report["schema_version"] = 1
+        del report["bundle_sha256"]
+        report["artifact_sha256"] = {"source.json": "d" * 64, "reading.md": "e" * 64}
+        for issue in report["pages"][0]["findings"]["issues"]:
+            del issue["action"]
+        v1 = Draft202012Validator(json.loads((schemas / "suggestion-report.v1.json").read_text()))
+        v1.validate(report)
+        report["pages"][0]["unexpected"] = True
+        self.assertFalse(v1.is_valid(report))
 
 
 if __name__ == "__main__":

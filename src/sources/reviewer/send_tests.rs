@@ -1,4 +1,5 @@
-//! The send path's tests (docs/api-reviewer-plan.md, slice (b) part 1): the page payload, the
+//! The send path's tests (docs/sources-and-retrieval.md, API reviewer — the send path): the page
+//! payload, the
 //! binding hash, the job and the report. They reuse the fake HTTPS provider of the transport
 //! tests, the bundle/import helpers of `tests/support/source_fixture.rs` (the fixture below is
 //! the same shape with a `Picture` unit and a second page) and a synthetic source with
@@ -1452,7 +1453,7 @@ async fn the_request_carries_the_payload_image_and_units() {
 }
 
 // --------------------------------------------------------------------------- regression tests
-// (coordinator's diff read, slice (b) part 1b): each test below failed before its fix.
+// (the coordinator's diff read): each test below failed before its fix.
 
 /// A reply citing a non-unit block id (the page node's own id) with a correction text becomes a
 /// note, not a correction: only an id that resolves to an extracted revision-1 unit can be a
@@ -1791,7 +1792,7 @@ async fn a_rotated_key_and_changed_settings_do_not_lose_the_succeeded_pages() {
     assert!(manager.progress().await.unwrap().is_none());
 }
 
-// --------------------------------------------------------------------------- part 1c regression tests
+// --------------------------------------------------------------------------- regression tests
 // (the independent review's findings): each test below failed before its fix.
 
 /// A large page selection does not hold the store lock while its images are prepared: only the
@@ -1986,7 +1987,7 @@ async fn saving_twice_cannot_store_two_reports() {
     assert!(manager.progress().await.unwrap().is_none());
 }
 
-// --------------------------------------------------------------------------- part 1d regression tests
+// --------------------------------------------------------------------------- regression tests
 // (the coordinator's diff-read findings): each test below failed before its fix.
 
 /// A start with no settings row stored succeeds: the defaults are the default provider and
@@ -2174,7 +2175,7 @@ async fn the_preview_summaries_match_the_pages_rebuilt_on_demand() {
     );
 }
 
-// --------------------------------------------------------------------------- part 1e regression tests
+// --------------------------------------------------------------------------- regression tests
 // (the follow-up review's findings): each test below failed before its fix, or locks in the
 // behavior the review found missing.
 
@@ -2721,8 +2722,8 @@ async fn cancel_by_id_only_cancels_that_job() {
     manager.discard(second, noop_recheck()).await.unwrap();
 }
 
-// --------------------------------------------------------------------------- part 2c regression tests
-// (the slice (b) part 2c follow-up review's findings): each test below failed before its fix,
+// --------------------------------------------------------------------------- regression tests
+// (a follow-up review's findings): each test below failed before its fix,
 // or locks in the behavior the review found missing.
 
 /// A reply that never completes, so a job stays running and can be held mid-read.

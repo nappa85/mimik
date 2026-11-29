@@ -131,7 +131,9 @@ valid.
 5. **Route C: online vision model** (own plan). Key storage (a 0600 file outside the database and
    backups, never shown back, replace and delete) and an HTTPS transport for rig-core (a DEP
    decision; DEP-27's rustls stack, redirects refused, bounded responses, keys redacted from
-   logs); verify the pinned rig-core sends images and the structured output, else stop and ask
+   logs) already exist — the API reviewer's `src/sources/reviewer/` key storage and
+   `src/assistant/download/https.rs` transport — and route C reuses them, as it does the
+   provider settings and the send preview. Verify the pinned rig-core sends images and the structured output, else stop and ask
    (D-H). Each send shows a preview of exactly what goes out (pages, hints, provider, model), and
    the confirmation is bound to the payload hashes; the PDF itself is never sent. The watermark exclusion is
    applied to images and hints alike. Output validated (schema, polygons, sizes);

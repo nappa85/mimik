@@ -1,5 +1,6 @@
 //! The API reviewer's routes on a source through the full auth router
-//! (docs/api-reviewer-plan.md part 2): `/admin/materials/sources/{id}/reviewer…` — the preview,
+//! (docs/sources-and-retrieval.md, API reviewer — the routes and the page):
+//! `/admin/materials/sources/{id}/reviewer…` — the preview,
 //! the exact image and unit JSON per page, the send, and the job page with cancel, save and
 //! discard. They reuse the route-test helpers of `material_tests.rs`/`reviewer_admin_tests.rs`
 //! (owner login, CSRF token, non-owner) and the fake HTTPS provider of
