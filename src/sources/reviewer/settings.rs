@@ -90,18 +90,29 @@ impl Provider {
         }
     }
 
-    /// The most pixels (width x height) of a page image this provider is sent. OPEN in TODO.md
-    /// ("API reviewer: open before the live trial"): the providers' image limits, bytes and
-    /// pixel dimensions alike, are unverified against their public API docs, so these are
-    /// conservative placeholders until the live trial measures them.
+    /// The most pixels (width x height) of a page image this provider is sent: 8 MP, under
+    /// every provider's documented limit (checked 2026-11-29, `docs/sources-and-retrieval.md`,
+    /// "Provider image limits"); each provider downscales further to its own model resolution.
     pub(crate) fn image_max_pixels(self) -> u32 {
         match self {
             Self::Mistral | Self::OpenAi | Self::Anthropic => 8_000_000,
         }
     }
 
-    /// The most bytes of the encoded page PNG this provider is sent. OPEN in TODO.md like
-    /// [`Self::image_max_pixels`]: unverified against the providers' public API docs.
+    /// The longest side, in pixels, of a page image this provider is sent: Anthropic refuses
+    /// images over 8000 px a side, Mistral over 10000 px; `OpenAI` documents no side limit for
+    /// input images, only a patch budget the pixel bound keeps (checked 2026-11-29).
+    pub(crate) fn image_max_side(self) -> u32 {
+        match self {
+            Self::Anthropic => 8_000,
+            Self::Mistral => 10_000,
+            Self::OpenAi => u32::MAX,
+        }
+    }
+
+    /// The most bytes of the encoded page PNG this provider is sent: 4 MiB, about 5.6 MB once
+    /// base64-encoded, under Anthropic's and Mistral's 10 MB per image and `OpenAI`'s 512 MB per
+    /// request (checked 2026-11-29).
     pub(crate) fn image_max_bytes(self) -> usize {
         match self {
             Self::Mistral | Self::OpenAi | Self::Anthropic => 4 * 1024 * 1024,

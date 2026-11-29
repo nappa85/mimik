@@ -874,8 +874,8 @@ The send path's backend exists as library functions, called by the routes of
 
 - **Page payload** (`payload.rs`): the page's stored review PNG, downscaled through the bounded
   decode/encode of `region.rs` (`region::prepare`) to the provider's image limit
-  (`Provider::image_max_pixels`/`image_max_bytes` — per-provider constants that are OPEN in
-  TODO.md, unverified against the providers' public API docs), with the source's exclusion
+  (`Provider::image_max_pixels`/`image_max_side`/`image_max_bytes`, "Provider image limits"
+  below), with the source's exclusion
   regions blacked out, plus the page's extracted units at revision 1 rebuilt from `raw_json`
   (owner units are not in `raw_json` and owner edits only bump stored revisions, so neither
   changes the payload; rejected units are sent). Every node's `images` object is dropped and
@@ -980,10 +980,43 @@ from the `html`, exclusion-boxed nodes removed) and the fixed instruction text
 On top of that:
 
 - Never the PDF, other pages or sources, account data, or the key in any body.
-- Retention: each provider's retention/data-use terms are unverified against the providers'
-  public API docs (L-SRC-15, TODO.md "API reviewer: still open"). Until they are verified,
-  only `store: false` is sent to OpenAI (rig-core does not send it by default), and no
-  retention claim is made anywhere — not here, not in the preview, not in the release scope.
+- Retention: Mimik sends `store: false` to OpenAI (rig-core does not send it by default) and
+  makes no retention claim of its own — not in the preview, not in the release scope. What the
+  providers' public pages said on 2026-11-29 (their terms, not Mimik's guarantees; L-SRC-15):
+  OpenAI keeps abuse-monitoring logs of `/v1/responses` for up to 30 days, keeps no
+  application state when `store` is false, and does not train on API data unless the
+  organization opts in ([your data](https://developers.openai.com/api/docs/guides/your-data));
+  Anthropic deletes API inputs and outputs within 30 days, longer for Usage Policy flags
+  ([retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)),
+  and by default does not train on commercial inputs and outputs
+  ([training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training));
+  Mistral's help pages give no retention period for API payloads, offer zero data retention on
+  request for pay-as-you-go stateless calls
+  ([ZDR](https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr)),
+  and say training on Mistral Studio and API data can be turned off in the admin panel, without
+  stating the default
+  ([opt-out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training)).
+
+### Provider image limits
+
+Checked on 2026-11-29 against
+[Anthropic](https://platform.claude.com/docs/en/build-with-claude/vision),
+[Mistral](https://docs.mistral.ai/capabilities/vision/) and
+[OpenAI](https://developers.openai.com/api/docs/guides/images-vision); the reviewer stays under
+all of them (first-party APIs only: Anthropic on Bedrock or Vertex allows 5 MB base64, which a
+4 MiB PNG exceeds).
+
+| Provider | Documented limit | Mimik sends at most |
+| --- | --- | --- |
+| Anthropic (Messages) | 10 MB base64 per image, 8000 px a side | 8 MP, 8000 px a side, 4 MiB PNG |
+| Mistral (chat completions) | 10 MB per image, error above 10000×10000 | 8 MP, 10000 px a side, 4 MiB PNG |
+| OpenAI (Responses) | 512 MB per request, 30,000 patches per image; no side rejection | 8 MP, 4 MiB PNG |
+
+4 MiB is about 5.6 MB once base64-encoded. Each provider downscales further to its model's
+resolution (for example Mistral Large 3 to 1540×1540, Anthropic's standard tier to a 1568 px
+long edge), so the bounds only keep requests valid. The stored review PNG is at most 4096 px
+wide and 8192 px tall (`import::validate_image_header`), so the side bound binds only for
+Anthropic, on pages over 8000 px tall and under about 1024 px wide.
 
 ### The routes and the page (`src/auth/source_reviewer.rs`)
 
@@ -1076,8 +1109,10 @@ code, not provider conformance.
   `text.format: {"type":"json_schema","name":"Findings","schema":…,"strict":true}`; every request
   carries `store: false` (the request sets it in its params, which the wire honours over the wire
   default), and rig then adds `include: ["reasoning.encrypted_content"]` to the body whenever
-  `store` is false. Whether OpenAI accepts the `include` parameter for non-reasoning models is
-  unverified.
+  `store` is false. OpenAI's
+  [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning) calls that value
+  legacy ("accepts … for compatibility, but doesn't require it") and say nothing about non-reasoning models; whether they accept it is
+  unverified until a live OpenAI run.
 - Anthropic (messages API, `POST {base}/v1/messages` with `x-api-key` and
   `anthropic-version: 2023-06-01`): the image is a content block
   `{"type":"image","source":{"type":"base64","media_type":"image/png","data":…}}`; rig maps the

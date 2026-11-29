@@ -101,12 +101,9 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
 
 ## Next steps
 
-- **API reviewer: still open** (`docs/sources-and-retrieval.md`, API reviewer; L-SRC-15 in
-  `docs/limitations.md`):
-  - each provider's image limits (bytes and pixel dimensions) and retention/data-use terms,
-    unverified against the providers' public API docs;
-  - whether OpenAI accepts the `include` parameter (rig adds
-    `include: ["reasoning.encrypted_content"]` when `store` is false) for non-reasoning models.
+- **API reviewer: still open** (L-SRC-15 in `docs/limitations.md`): a live OpenAI run, which
+  also settles whether OpenAI accepts rig's `include: ["reasoning.encrypted_content"]` for
+  non-reasoning models (its docs are silent), and a live Anthropic run.
 
 - **Review screen points (owner):** collect the owner's points on the materials review screen
   (cards, table form, merge, split) and plan them.
