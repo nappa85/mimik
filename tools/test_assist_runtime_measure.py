@@ -246,3 +246,42 @@ class CacheMeasureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WaitHealthyTests(unittest.TestCase):
+    def server_for(self, process, watchdog=None):
+        run = measure.Server.__new__(measure.Server)
+        run.process, run.watchdog, run.stop_reason, run.port = process, watchdog, None, 1
+        return run
+
+    def test_an_exited_leader_is_not_reaped(self):
+        process = measure.subprocess.Popen(["true"], start_new_session=True)
+        try:
+            while measure.assist_gpu_live.running(process):
+                time.sleep(0.01)
+            with self.assertRaisesRegex(RuntimeError, "it exited"):
+                self.server_for(process).wait_healthy()
+            # Still a zombie: the group ID stays ours for the watchdog's killpg.
+            self.assertIsNone(process.returncode)
+        finally:
+            process.wait()
+
+    def test_the_watchdog_s_reason_is_reported_even_when_it_returns_after_the_kill(self):
+        process = measure.subprocess.Popen(["true"], start_new_session=True)
+        run = self.server_for(process)
+
+        def watch():
+            while measure.assist_gpu_live.running(process):
+                time.sleep(0.01)
+            time.sleep(0.3)  # the reason is set well after the leader is gone
+            run.stop_reason = "thermal: edge 95 C"
+
+        run.watchdog = threading.Thread(target=watch, daemon=True)
+        run.watchdog.start()
+        while measure.assist_gpu_live.running(process):
+            time.sleep(0.01)
+        try:
+            with self.assertRaisesRegex(RuntimeError, "thermal: edge 95 C"):
+                run.wait_healthy()
+        finally:
+            process.wait()

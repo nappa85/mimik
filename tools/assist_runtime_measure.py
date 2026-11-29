@@ -268,7 +268,12 @@ class Server:
     def wait_healthy(self):
         deadline = time.monotonic() + 300
         while time.monotonic() < deadline:
-            if self.process.poll() is not None:
+            # Never `poll()`: reaping the leader here would keep the watchdog's `kill` from
+            # signalling its group (a child could live on). The watchdog kills before it
+            # returns the reason, so the reason is read only once it has finished.
+            if not assist_gpu_live.running(self.process):
+                if self.watchdog is not None:
+                    self.watchdog.join(timeout=10)
                 raise RuntimeError(f"the server stopped: {self.stop_reason or 'it exited'}")
             try:
                 if self.get("/health")[0] == 200:
