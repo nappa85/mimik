@@ -182,3 +182,11 @@ async fn the_settings_row_round_trips_and_defaults_when_empty() {
         None
     );
 }
+
+#[test]
+fn each_provider_s_image_side_bound_is_its_documented_limit() {
+    // docs/sources-and-retrieval.md, "Provider image limits".
+    assert_eq!(Provider::Anthropic.image_max_side(), 8_000);
+    assert_eq!(Provider::Mistral.image_max_side(), 10_000);
+    assert_eq!(Provider::OpenAi.image_max_side(), u32::MAX);
+}

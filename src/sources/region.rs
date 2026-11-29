@@ -715,7 +715,7 @@ mod tests {
                 encoder
                     .write_header()
                     .unwrap()
-                    .write_image_data(&vec![128; (width * height) as usize])
+                    .write_image_data(&vec![128; usize::try_from(width * height).unwrap()])
                     .unwrap();
             }
             // The pixel bound (6,000 pixels) is not the binding one; the side bound is.
@@ -725,6 +725,42 @@ mod tests {
                 f64::from(height),
                 8_000_000,
                 100,
+                4 * 1024 * 1024,
+                &[],
+            )
+            .unwrap();
+            let reader = png::Decoder::new(Cursor::new(&prepared))
+                .read_info()
+                .unwrap();
+            let info = reader.info();
+            assert_eq!((info.width, info.height), expected);
+        }
+    }
+
+    #[test]
+    fn the_side_bound_applies_after_the_pixel_bound_and_keeps_one_pixel() {
+        // A tall narrow page (aspect 1:80) where both bounds bind: the pixel bound gives
+        // 70x5656, the side bound then 50x4000 (only ever smaller); at a side bound of 100 the
+        // short side floors to 0 and is kept at 1.
+        let (width, height) = (100_u32, 8_000_u32);
+        let mut image = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut image, width, height);
+            encoder.set_color(png::ColorType::Grayscale);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&vec![128; usize::try_from(width * height).unwrap()])
+                .unwrap();
+        }
+        for (max_side, expected) in [(4_000, (50, 4_000)), (100, (1, 100))] {
+            let prepared = prepare(
+                &image,
+                50.0,
+                4_000.0,
+                400_000,
+                max_side,
                 4 * 1024 * 1024,
                 &[],
             )
