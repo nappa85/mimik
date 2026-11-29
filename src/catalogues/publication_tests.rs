@@ -127,6 +127,57 @@ async fn a_failure_before_any_stage_rolls_back_the_whole_publication() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_name_rows_write_after_the_seal_rolls_back_the_whole_publication() {
+    let _guard = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let (_dir, path, store) = database().await;
+    let id = store.save_catalogue_draft(catalogue(), 0).await.unwrap().id;
+    let ticket = store.compare_catalogue(id).await.unwrap().comparison_hash;
+    let (draft, permit) = load_draft(&store, id).await.unwrap();
+    drop(permit);
+    let request = PublishRequest {
+        comparison_hash: ticket,
+        actor: "fixture".into(),
+        rationale: "Synthetic".into(),
+    };
+    let names = |db: &Connection| -> i64 {
+        db.query_row("SELECT count(*) FROM catalogue_entry_names", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+    };
+    let mut db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "PRAGMA foreign_keys=ON;
+         CREATE TEMP TRIGGER fail_names BEFORE INSERT ON main.catalogue_entry_names
+         BEGIN SELECT RAISE(ABORT, 'injected-failure'); END;",
+    )
+    .unwrap();
+    {
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        let result = publish_in(&tx, &draft, &request, &|_| Ok(()));
+        assert!(result.is_err(), "the name rows write did not fail");
+        // The seal was written before the name rows, inside the same transaction.
+        assert_eq!(rows(&tx)[5], 1);
+    }
+    assert_eq!(rows(&db), [0; 7]);
+    assert_eq!(names(&db), 0);
+    db.execute_batch("DROP TRIGGER temp.fail_names").unwrap();
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    assert!(
+        publish_in(&tx, &draft, &request, &|_| Ok(()))
+            .unwrap()
+            .published
+    );
+    tx.commit().unwrap();
+    assert_eq!(rows(&db), [1, 1, 1, 2, 2, 1, 2]);
+    assert_eq!(names(&db), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rust_projections_equal_the_stored_rows_in_author_unit_order() {
     let _guard = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
     let (_dir, path, store) = database().await;

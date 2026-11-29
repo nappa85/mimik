@@ -168,8 +168,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   per bundle if slow. The module's multi-unit redraw (`settleApplied`: drafted, held and in-flight
   units skipped; the asking unit not among the changes) has no automated test; cover it in 3c's
   browser check, when reminders produce multi-change proposals.
-- Catalogues (3a review, Minor): no failure-injection test that a failed `names::replace_rows`
-  rolls the whole seal back.
 
 - **Interactive walkthrough of the model tests (owner, 2026-10-26):** show the owner how the
   interpretation screens work, using a few cases (for example from `tools/assist-eval/fieldref-cases.json`):
