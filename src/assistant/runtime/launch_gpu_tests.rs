@@ -459,8 +459,13 @@ fn the_memory_check_counts_the_cache_and_the_slots_checkpoints() {
     let error = enough_memory_with(Some(exact - 1), 8192, QWEN, size).unwrap_err();
     assert!(error.contains("1015 MiB of prompt cache"), "{error}");
     assert!(error.contains("251 MiB of slot checkpoints"), "{error}");
-    // The slot alone counts, without a cache; a tiny host underflows nothing.
-    assert!(enough_memory_with(Some(exact - (1015 << 20)), 0, QWEN, size).is_err());
+    // At ctx 0 the cache is not zero: it still holds two slot states (503 MiB, rounded up), so the
+    // boundary moves by the difference and no further. A tiny host underflows nothing.
+    let ctx0 = u64::from(cache_ram_mib(0, QWEN, size)) << 20;
+    assert_eq!(ctx0 >> 20, 503);
+    let exact0 = exact - (1015 << 20) + ctx0;
+    assert!(enough_memory_with(Some(exact0), 0, QWEN, size).is_ok());
+    assert!(enough_memory_with(Some(exact0 - 1), 0, QWEN, size).is_err());
     assert!(enough_memory_with(Some(10), 8192, QWEN, size).is_err());
     assert!(enough_memory_with(None, 8192, QWEN, size).is_ok());
 }

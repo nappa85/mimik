@@ -159,12 +159,22 @@ async fn exchange(port: u16, server: &mut Server) {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
         assert!(up, "the server did not listen ({health})");
+        // Listening is not loaded: the model answers once it is in memory.
+        let mut ready = false;
         for _ in 0..240 {
+            if let Ok(Some(status)) = server.0.try_wait() {
+                panic!("the server exited while loading: {status}");
+            }
             if interpreter.tokens("ready").await.is_ok() {
+                ready = true;
                 break;
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
+        assert!(
+            ready,
+            "the model did not answer a tokens request ({health})"
+        );
 
         let interpretation = Completion {
             dynamic: crate::assistant::runtime::calibration::priming_envelope(),

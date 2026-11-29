@@ -158,10 +158,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   context-level list) and add the probe to the LAN gate.
 - Gates must use `--all-features` (the auth-feature suites hid a stale `<nav>` assertion until
   2026-11-17).
-- Prompt cache on the GPU path (3c-1b review, Minor): the comment of the ctx-0 assertion in
-  `the_memory_check_counts_the_cache_and_the_slots_checkpoints` is wrong; the live test's second
-  readiness loop does not notice a server that died. Pending live: RAM headroom on the minimum
-  host.
+- Prompt cache on the GPU path: pending live, RAM headroom on the minimum host.
 - **Reminders that fit (3c-1c):** live checks and the fake-model browser reminder
   scenario passed 2026-11-19 (`docs/results.md`). Qwen3.5 on the GPU reuses only 1,318 of
   1,805 prefix tokens for an interpretation right after another (about 2.7 s). A choice changed during a CPU start reaches the step total only at the manager's next update
