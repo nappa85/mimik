@@ -815,25 +815,32 @@ duplicate page and schema/parse errors (line and column, without report content)
 use one-based numbers. Storage failures retain their storage error classification. Unknown
 source ids report `Source not found.` and print no summary; character routes retain their own message.
 
-Both Python report producers validate the closed emitted v2 findings subset and importer
+The Python report producer (`tools/crosscheck_text_layer.py`, helpers in
+`tools/suggestion_report.py`) validates the closed emitted v2 findings subset and importer
 bounds before accepting each page: description 1–5,000 characters and nonblank, correction
 at most 20,000 characters, block id at most 512 UTF-8 bytes, no NUL, at most 5,000 issues per
-report and a 4 MiB serialized report. They use the v2 JSON Schema when `jsonschema` is
-available and explicit equivalent checks for their emitted correction/note subset otherwise.
+report and a 4 MiB serialized report. It uses the v2 JSON Schema when `jsonschema` is
+available and explicit equivalent checks for its emitted correction/note subset otherwise.
 Invalid pages are marked failed with an actionable error; text is never silently truncated.
-Empty or whitespace-only model text proposals map to notes.
 
 ## API reviewer (`/admin/reviewer`, `src/sources/reviewer/`)
 
-The in-app API reviewer (docs/api-reviewer-plan.md) is configured on an Owner-only page
+The in-app API reviewer is configured on an Owner-only page
 (`/admin/reviewer`, CSRF-protected forms, no JavaScript needed). Its settings are one database
 row (migration 041, `reviewer_settings`): the provider (Mistral, OpenAI, Anthropic), the base
-URL and the model name. The base URL must be HTTPS, name a domain (IP literals and userinfo are
-refused) and follow the provider's path rule — Mistral's and Anthropic's base is the bare host,
-`OpenAI`'s includes `/v1` — because rig 0.47.1 appends the route to it; the defaults are the
-providers' public base URLs. The model name is free text, non-empty, at most 91 bytes (100 bytes
-for the report's origin minus the `reviewer:` prefix) and free of control characters (the
-`Report::origin` rule in `src/sources/reports.rs`).
+URL and the model name. The provider list is any rig-core provider Mimik enables, each costing
+its protocol check, not new client code (SRC-23): Mistral, OpenAI and Anthropic are enabled,
+Mistral verified against the fake provider and the browser check and live on 2026-11-28 on one
+manual (`docs/results.md`), OpenAI and Anthropic fixture-verified only (`docs/release-scope.md`).
+The base URL must be HTTPS, name a domain (IP literals and userinfo are refused, in the settings
+and again before every send) and follow the provider's path rule — Mistral's and Anthropic's
+base is the bare host, `OpenAI`'s includes `/v1` — because rig 0.47.1 appends the route to it;
+the defaults are the providers' public base URLs. The model name is free text, non-empty, at
+most 91 bytes (100 bytes for the report's origin minus the `reviewer:` prefix) and free of
+control characters (the `Report::origin` rule in `src/sources/reports.rs`). Manual pages leave
+the machine only through this reviewer, and only after the owner confirms the preview. Out of
+scope here: route C's extraction (`docs/source-import-plan.md`), owner-drawn redaction boxes,
+providers beyond the three, automatic sends, and cost accounting beyond the reported usage.
 
 The API key is not in the database: it is the file `reviewer.key` in the data folder's
 `secrets/` folder (folder 0700, file 0600 whatever the umask — the temporary file of the atomic
@@ -860,19 +867,19 @@ expose — reaches its fake provider through the manager, not through a process-
 stored base URL (an explicit port there wins, else 443), so the fake's port belongs in the
 base URL.
 
-### The send path (steps 4-6, backend; `src/sources/reviewer/{payload,binding,job}.rs`)
+### The send path (backend; `src/sources/reviewer/{payload,binding,job}.rs`)
 
-The backend of steps 4-6 exists as library functions, called by the routes of
-`src/auth/source_reviewer.rs` (the plan's part 2, below).
+The send path's backend exists as library functions, called by the routes of
+`src/auth/source_reviewer.rs` (the routes and the page, below).
 
 - **Page payload** (`payload.rs`): the page's stored review PNG, downscaled through the bounded
   decode/encode of `region.rs` (`region::prepare`) to the provider's image limit
   (`Provider::image_max_pixels`/`image_max_bytes` — per-provider constants that are OPEN in
   TODO.md, unverified against the providers' public API docs), with the source's exclusion
   regions blacked out, plus the page's extracted units at revision 1 rebuilt from `raw_json`
-  (the same page block tree `tools/review_extraction.py` sends): owner units are not in
-  `raw_json` and owner edits only bump stored revisions, so neither changes the payload;
-  rejected units are sent. Every node's `images` object is dropped and every node's `html` has
+  (owner units are not in `raw_json` and owner edits only bump stored revisions, so neither
+  changes the payload; rejected units are sent). Every node's `images` object is dropped and
+  every node's `html` has
   its embedded `data:image/…` URLs stripped (the marker matched case-insensitively; the value
   is quoted only when the byte right before the marker is a quote with an `=` before it, and
   then runs to that matching quote, so an SVG URL carrying the other quote character is removed
@@ -946,7 +953,8 @@ The backend of steps 4-6 exists as library functions, called by the routes of
   reply as it arrives — past the cap the later page fails with "report full", over the 4 MiB
   column bound with "the reply is too large" — after mapping
   the reply to the closed v2 findings subset (a correction only on a block id that resolves to
-  an extracted revision-1 unit of the page; any other cited id is a note — action chosen by
+  an extracted revision-1 unit of the page with nonblank correction text; any other cited id,
+  and empty or whitespace-only text proposals, are notes — action chosen by
   target shape, never by the
   model). The job keeps the one parsed `raw_json` document for its whole run with every
   node's `images` object dropped from it (never sent, so not held for hours). `save` builds
@@ -963,7 +971,21 @@ The backend of steps 4-6 exists as library functions, called by the routes of
   Model output stays advice: the report shows in the review screen like an imported one,
   nothing is accepted automatically.
 
-### The routes and the page (part 2; `src/auth/source_reviewer.rs`)
+#### What is sent, per page
+
+Per page, only what the send path's **Page payload** bullet above describes: the review PNG,
+the unit JSON (every node's `images` object dropped, embedded `data:image/…` URLs stripped
+from the `html`, exclusion-boxed nodes removed) and the fixed instruction text
+(`src/sources/reviewer/prompt.rs`; the page content is untrusted data, never instructions).
+On top of that:
+
+- Never the PDF, other pages or sources, account data, or the key in any body.
+- Retention: each provider's retention/data-use terms are unverified against the providers'
+  public API docs (L-SRC-15, TODO.md "API reviewer: still open"). Until they are verified,
+  only `store: false` is sent to OpenAI (rig-core does not send it by default), and no
+  retention claim is made anywhere — not here, not in the preview, not in the release scope.
+
+### The routes and the page (`src/auth/source_reviewer.rs`)
 
 The owner's reviewer routes live on the source in `/admin/materials`. Every route starts with
 `owner_auth` (a player gets 403, an anonymous session 401, as on the other material routes),
@@ -1066,7 +1088,7 @@ code, not provider conformance.
   mode — every property required, `additionalProperties: false` injected, `$ref` siblings
   stripped — so the findings schema is declared in that form already
   (`src/sources/reviewer/findings.rs`: nullable types as `["string","null"]`, no length/count
-  keywords; those bounds stay in `validate_page`, step 6). The reply text is
+  keywords; those bounds stay in `validate_page`). The reply text is
   `CompletionResponse::text()`: `text` chunks joined, `thinking` dropped; a refusal (including
   Anthropic's `stop_reason: "refusal"`, with empty content or a short text) fails the page as
   non-JSON with the fixed invalid-reply message, which the refusal fixtures assert.
@@ -1097,8 +1119,7 @@ Optional Python; never shipped. `containers/extraction.Dockerfile`: digest-pinne
 - `tools/extract_manual.py PDF --source-id ID --pages 28,30-33 [--mode fast|balanced] [--ocr auto|force|disabled] [--ocr-server URL]`, run on `mimik-ocr-net` when OCR is on. One-based pages, converted for Marker; `use_llm=False`; headers and footers kept; JSON and Markdown from one build. OCR needs `--ocr-server` (surya attaches to it, never spawns or downloads); the manifest records what the server reports (served model, which must be surya-ocr-2 alone, model path and llama.cpp build) and the surya version, not a hash of the weights (those are checked by `ocr_server.sh` at start), and any "OCR failed" warning fails the run, since Marker would keep the block without its text. Forced OCR is the route for art-heavy manuals (`docs/results.md`, extractor screen). Writes `data/extractions/<id>-<uuid>/` (`source.json`, `reading.md`, metadata, `manifest.json` with hashes/config/versions/status, `review.json` all unreviewed). Mismatched coverage marks the run `failed`.
 - `tools/prepare_review.py EXTRACTION --pdf --title --system --edition --language` (can run with `--network=none`). Verifies the snapshots, renders the verified temporary PDF copy with `mutool draw -r 110` at original indexes, checks rotation, origin and size, and emits `review-ready-<uuid>/` (`bundle.json`, `source.json`, `page-N.png`). It writes **contract v1 only**.
 - `tools/crosscheck_text_layer.py BUNDLE --pdf FILE` aligns each unit's text with the PDF text-layer words inside its box and writes `text-layer-check-<uuid>/report.json` as v2 with the bundle hash: spelling corrections (an OCR word with a near-identical text-layer twin, same digits and non-letter characters), difference notes (a twin differing in digits, dice, signs or markers, where either may be the misprint) and unread-word notes (three or more text-layer words the unit's text lacks, each occurrence counted). Suggestions only; nothing is applied.
-- `tools/review_extraction.py BUNDLE --pdf FILE --pages LIST --api-url URL --model MODEL`: an explicit, owner-billed call sending page images and blocks from a prepared bundle to an HTTPS OpenAI-compatible endpoint. Writes v2 with the prepared bundle hash; extracted-unit text proposals become corrections, other findings notes. Key from `MIMIK_REVIEW_API_KEY`/`OPENAI_API_KEY` (environment, then dotenv). Redirects refused, keys not stored, unknown citations rejected; findings are suggestions, never applied.
-- Helpers: `tools/source_bundle.py`; tests `tools/test_source_tools.py` (no Marker or provider run).
+- Helpers: `tools/source_bundle.py`, `tools/suggestion_report.py`; tests `tools/test_source_tools.py` (no Marker or provider run).
 
 ## Local corpus
 

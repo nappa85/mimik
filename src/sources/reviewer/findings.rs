@@ -1,9 +1,9 @@
 //! The per-page findings value and the schema the request asks for it in. The schema is the
-//! findings of `schemas/suggestion-report.v2.json` as `tools/review_extraction.py` sends them
+//! findings of `schemas/suggestion-report.v2.json` as the reviewer sends them
 //! (no `action`: the importer chooses it, never the model), restated in strict-compatible form:
 //! every property required, nullable types spelled as type arrays, and no keywords the strict
 //! modes do not support. Length and count bounds are not sent; they stay in `validate_page`
-//! (docs/api-reviewer-plan.md step 6).
+//! (docs/sources-and-retrieval.md, API reviewer — the send path, validation and report).
 use super::ReviewError;
 use rig_core::schemars::Schema;
 use serde::Deserialize;

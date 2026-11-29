@@ -1,6 +1,6 @@
-//! The reviewer's settings row (docs/api-reviewer-plan.md step 3, migration 041): provider,
-//! base URL and model name, stored in the database (the API key is not: it is a 0600 file in
-//! the data folder's `secrets/` directory, `key.rs`). The base URL is validated with
+//! The reviewer's settings row (docs/sources-and-retrieval.md, API reviewer; migration 041):
+//! provider, base URL and model name, stored in the database (the API key is not: it is a 0600
+//! file in the data folder's `secrets/` directory, `key.rs`). The base URL is validated with
 //! [`https::validate_base_url`] plus the per-provider path rule of what rig 0.47.1 appends;
 //! the model name is free text, non-empty, at most [`MODEL_MAX_BYTES`] bytes and free of control
 //! characters (the `Report::origin` rule). A loaded base URL — stored row or default — is
@@ -62,7 +62,8 @@ impl Provider {
     }
 
     /// The path the base URL must have: rig appends the route to the base URL, so Mistral's
-    /// and Anthropic's base is the bare host and `OpenAI`'s includes `/v1` (part 1's fixtures:
+    /// and Anthropic's base is the bare host and `OpenAI`'s includes `/v1` (the protocol
+    /// fixtures of `tests.rs` record:
     /// `POST {base}/v1/chat/completions`, `POST {base}/v1/responses` on `{base}=…/v1`,
     /// `POST {base}/v1/messages`).
     pub(crate) fn base_path(self) -> &'static str {

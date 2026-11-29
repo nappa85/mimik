@@ -1,11 +1,11 @@
-//! One page's payload to the provider (docs/api-reviewer-plan.md, "What is sent, per page"):
+//! One page's payload to the provider (docs/sources-and-retrieval.md, API reviewer — what is
+//! sent, per page):
 //! the page's stored review PNG, downscaled through the bounded decode and encode of
 //! `src/sources/region.rs` to the provider's image limit with the source's exclusion regions
 //! blacked out, and the page's extracted units at revision 1, rebuilt from `raw_json` with every
 //! node's `images` object dropped and every node's `html` stripped of its `data:image/…` URLs.
 //! The payload hash is a SHA-256 over exactly the bytes
-//! that go out: the image, the unit JSON and the fixed instruction. `tools/review_extraction.py`
-//! (`page_blocks`, `main`) sends the same page content by hand.
+//! that go out: the image, the unit JSON and the fixed instruction.
 //!
 //! Only the rows are read under the store lock ([`page_row`], [`raw_json`]); the preparation —
 //! the PNG decode, resample and encode loop and the raw-JSON parse — runs off the lock on a
@@ -373,8 +373,8 @@ fn build_page(
         provider.image_max_bytes(),
         exclusions,
     )?;
-    // The page's extracted units at revision 1, rebuilt from the immutable raw extraction (the
-    // same page block tree `tools/review_extraction.py` sends): an owner edit bumps the stored
+    // The page's extracted units at revision 1, rebuilt from the immutable raw extraction:
+    // an owner edit bumps the stored
     // row's revision and never changes this; owner units are not in `raw_json` at all; rejected
     // units are included.
     let cleaned = clean_node(

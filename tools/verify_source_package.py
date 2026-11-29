@@ -95,7 +95,7 @@ def verify_members(names):
             for part in parts
         ):
             raise ValueError("Source archive contains private data/cache paths")
-        if any(part.startswith(".env") and part != ".env.example" for part in parts):
+        if any(part.startswith(".env") for part in parts):
             raise ValueError("Source archive contains a secret-file path")
         if (
             path.suffix.lower() in {".pdf", ".sqlite3", ".png", ".jpeg", ".jpg"}

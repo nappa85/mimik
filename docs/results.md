@@ -11,9 +11,9 @@ The in-app API reviewer (`/admin/reviewer`, `docs/sources-and-retrieval.md`) on 
 binary of master 0893807, with the owner's Mistral key, `mistral-large-latest` and
 `https://api.mistral.ai`, on the MÖRK BORG IT bundle (PDF pages 22-39): the default selection,
 all 18 incomplete pages, one job. Compared with the earlier visual review of the same pages
-(40 corrected units) and with `tools/review_extraction.py`'s 2026-11-26 report on the same
-bundle (below), by unit id, in a fresh import of the same bundle. Suggestions only: the owner
-checked none of them, so precision is not measured.
+(40 corrected units) and with the 2026-11-26 report of the retired `tools/review_extraction.py`
+(in git history) on the same bundle (below), by unit id, in a fresh import of the same
+bundle. Suggestions only: the owner checked none of them, so precision is not measured.
 
 - Pages: 18 of 18 succeeded; the job took 1,070 s.
 - Preview: 1.1 s; it sent 124,124 bytes of unit JSON and 7,786,082 bytes of page images.
@@ -21,7 +21,7 @@ checked none of them, so precision is not measured.
   were reasoning — 151,336 in total; per page, input ranged from 1,740 to 10,129 tokens.
 - Report: 26 issues, made of 20 corrections on 19 units and 6 notes.
 - Comparison: the app's corrections matched 14 of the visual review's 40 corrected units;
-  `tools/review_extraction.py`'s report matched 17; the two tools agreed on 16 corrected units.
+  the retired tool's report matched 17; the two tools agreed on 16 corrected units.
 
 Conclusion: sending the page images instead of the embedded image data keeps per-page input at
 1.7k-10k tokens, against the Python tool's 115k-380k on image-heavy pages, so every page fits
@@ -31,11 +31,11 @@ owner's page review.
 
 ## Mistral as the optional extraction reviewer (2026-11-26)
 
-`tools/review_extraction.py` on the MÖRK BORG IT bundle (`review-ready-dbb4…`, PDF pages
-22-39) against `https://api.mistral.ai/v1/chat/completions` with the owner's key, one run per
-model; compared with the earlier visual review of the same pages (40 corrections, 24 notes) by
-the block IDs the corrections target. Suggestions only; none was checked by the owner, so
-precision is not measured.
+The retired `tools/review_extraction.py` (in git history) on the MÖRK BORG IT bundle
+(`review-ready-dbb4…`, PDF pages 22-39) against `https://api.mistral.ai/v1/chat/completions`
+with the owner's key, one run per model; compared with the earlier visual review of the same
+pages (40 corrections, 24 notes) by the block IDs the corrections target. Suggestions only;
+none was checked by the owner, so precision is not measured.
 
 - `mistral-medium-latest`: 14 of 18 pages; the other 4 exceeded its 262k-token context. 142
   issues, 80 corrected blocks, 26 of the 40 earlier corrected blocks among them; many generic
@@ -607,7 +607,8 @@ not shipped.
 - Forced OCR gives whole lists as one `ListGroup` block, which the importer then ignored
   (9 blocks, 2,532 characters on these pages) until SRC-10.
 - What review must still do on the chosen route, from a full visual review of the 175 units
-  (64 suggestions, `review_extraction.py`'s report format): merge numbers, names and dice that
+  (64 suggestions, in the report format of the retired `tools/review_extraction.py`, in git
+  history): merge numbers, names and dice that
   the art layout scatters (weapons, scrolls), fill gothic titles with no text (Punti Ferita,
   Poteri), restore lost words (one row of the critical-hit armour track, "un Peccatore"), and
   reject the OCR'd buyer watermark. One footnote (page 29) is in no unit and cannot enter

@@ -352,6 +352,7 @@ class PackageTests(unittest.TestCase):
             (root / "src/main.rs").write_text("fn main() {}", encoding="utf-8")
             forbidden = [
                 ".env",
+                ".env.example",
                 "data/manual.pdf",
                 ".ruff_cache/.gitignore",
                 "tools/__pycache__/cache.pyc",
@@ -380,6 +381,7 @@ class PackageTests(unittest.TestCase):
             "mimik/data/manual.pdf",
             "mimik/.ruff_cache/.gitignore",
             "mimik/.env",
+            "mimik/.env.example",
             "mimik/../secret",
         ]:
             with self.assertRaises(ValueError):
@@ -388,7 +390,13 @@ class PackageTests(unittest.TestCase):
     def test_otherwise_valid_archive_rejects_unapproved_content(self):
         members = [f"mimik/{name}" for name in REQUIRED]
         verify_members(members)
-        for bad in ["unapproved/corpus.txt", "data/manual.pdf", ".ruff_cache/.gitignore", ".env"]:
+        for bad in [
+            "unapproved/corpus.txt",
+            "data/manual.pdf",
+            ".ruff_cache/.gitignore",
+            ".env",
+            ".env.example",
+        ]:
             with self.assertRaises(ValueError):
                 verify_members(members + [f"mimik/{bad}"])
         with self.assertRaises(ValueError):

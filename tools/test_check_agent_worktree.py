@@ -135,7 +135,7 @@ class WorktreeCheckTests(unittest.TestCase):
         self.assertIn("nested/data/page.png", errors)
         self.assertIn("copy.sqlite3.bak", errors)
         self.assertIn("model.gguf", errors)
-        self.assertNotIn(".env.example", errors)
+        self.assertIn(".env.example", errors)
 
     def test_an_unreadable_directory_is_refused_rather_than_skipped(self):
         hidden = self.wt / "x"

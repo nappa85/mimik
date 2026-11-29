@@ -1,6 +1,6 @@
 {% extends "layout.html" %}{% block title %}API reviewer · Mimik{% endblock %}{% block content %}
 <h1>API reviewer</h1>
-<p>Chosen pages of a source can be sent to a multimodal model of your choice, with your own key, and the findings come back as a suggestion report you decide on one by one (docs/api-reviewer-plan.md). Model output stays advice: nothing is accepted automatically.</p>
+<p>Chosen pages of a source can be sent to a multimodal model of your choice, with your own key, and the findings come back as a suggestion report you decide on one by one (docs/sources-and-retrieval.md). Model output stays advice: nothing is accepted automatically.</p>
 {% if !notice.is_empty() %}<p class="panel" role="status">{{ notice }}</p>{% endif %}
 {% if let Some(message) = error %}<p class="form-error" role="alert">{{ message }}</p>{% endif %}
 <section class="panel"><h2>Provider and model</h2>

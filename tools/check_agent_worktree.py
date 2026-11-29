@@ -32,7 +32,6 @@ VCS = (".git", ".jj")
 # Names a review snapshot must never carry (the former tools/external_review.py exclusions).
 REVIEW_EXCLUDED_NAMES = (".env", ".env.*", "*.sqlite3*", "*.pdf", "*.gguf")
 REVIEW_EXCLUDED_DIRS = ("data", "target")
-REVIEW_ALLOWED = (".env.example",)
 GIT = (
     "git",
     "-c",
@@ -163,8 +162,6 @@ def review_refusals(worktree):
     listing = git(worktree, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     for entry in filter(None, listing.split(b"\0")):
         relative = Path(os.fsdecode(entry))
-        if relative.name in REVIEW_ALLOWED:
-            continue
         if any(part in REVIEW_EXCLUDED_DIRS for part in relative.parts[:-1]) or any(
             fnmatch.fnmatch(relative.name, pattern) for pattern in REVIEW_EXCLUDED_NAMES
         ):

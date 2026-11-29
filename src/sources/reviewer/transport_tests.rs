@@ -1,5 +1,6 @@
-//! Transport tests (docs/api-reviewer-plan.md step 2) against a local HTTPS fake with test
-//! roots: redirect refusal, the public-only resolver, refused base URLs (at build time and
+//! Transport tests (docs/sources-and-retrieval.md, API reviewer — the shared transport) against
+//! a local HTTPS fake with test roots: redirect refusal, the public-only resolver, refused base
+//! URLs (at build time and
 //! before each send), no proxy under `HTTPS_PROXY`, the 4 MiB body bound plain and streamed,
 //! the page budget, and the fixed status messages. The process-wide environment is read once
 //! per process, so the proxy case runs in a child process like the download tests'.

@@ -1,4 +1,5 @@
--- The owner's API-reviewer settings (docs/api-reviewer-plan.md step 3, page /admin/reviewer):
+-- The owner's API-reviewer settings (docs/sources-and-retrieval.md, API reviewer; page
+-- /admin/reviewer):
 -- one row with the provider, the base URL and the model name. The API key is not stored here:
 -- it is a 0600 file (`reviewer.key`) in the data folder's `secrets/` directory, outside the
 -- database and outside backups. The base URL is checked in the application (HTTPS, a domain,

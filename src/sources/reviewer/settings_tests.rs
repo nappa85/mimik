@@ -1,5 +1,6 @@
-//! The settings validation and the row (docs/api-reviewer-plan.md step 3): the per-provider
-//! base URL defaults and path rules (what rig 0.47.1 appends, as part 1's fixtures record),
+//! The settings validation and the row (docs/sources-and-retrieval.md, API reviewer): the
+//! per-provider base URL defaults and path rules (what rig 0.47.1 appends, as the protocol
+//! fixtures of `tests.rs` record),
 //! the model name bound, and the single database row. The key is a dummy; no environment key
 //! is read.
 use super::settings::{self, MODEL_MAX_BYTES, MODEL_PREFIX, ORIGIN_MAX_BYTES};

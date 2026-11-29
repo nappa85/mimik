@@ -306,7 +306,7 @@ pub(super) struct PageValidation {
     pub(super) issues: usize,
 }
 
-/// The importer's per-page checks, run on one page's findings (step 6) with the shared
+/// The importer's per-page checks, run on one page's findings with the shared
 /// [`PageContext`] built once per import or job: the page belongs to the source, the
 /// cumulative issue cap holds (`already_issued` is the count so far; past 5,000 the whole
 /// report is refused — the reviewer's job fails the later page with "report full" instead),
@@ -528,7 +528,8 @@ pub(super) struct JobPage {
     pub(super) findings: Findings,
 }
 
-/// The reviewer job's v2 report of its succeeded pages (docs/api-reviewer-plan.md step 6):
+/// The reviewer job's v2 report of its succeeded pages (docs/sources-and-retrieval.md, API
+/// reviewer — the send path, validation and report):
 /// `state` `model_suggestions_not_verified` with `endpoint` and `requested_model` and no `tool`
 /// (the schema and `Report::origin` allow only that), and each page's payload hash in
 /// `artifact_sha256` as `page-N.payload` (N the one-based PDF page). Fed through [`import`],
@@ -579,7 +580,7 @@ pub(super) fn job_report(
 }
 
 /// The reviewer's findings of one page as the closed v2 findings subset, choosing each issue's
-/// `action` by its target shape the way `tools/review_extraction.py` (`v2_findings`) does: a
+/// `action` by its target shape: a
 /// cited block id that resolves to an extracted revision-1 unit of the page (the same rule
 /// [`target`] uses for units) with nonblank correction text is a correction, anything else —
 /// including a raw id that is not a unit, like the page or a group node — a note. The importer

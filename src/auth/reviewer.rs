@@ -1,5 +1,5 @@
-//! `/admin/reviewer` (docs/api-reviewer-plan.md step 3): the owner's settings of the in-app
-//! API reviewer — provider, base URL and model name, one database row — and the API key file
+//! `/admin/reviewer` (docs/sources-and-retrieval.md, API reviewer): the owner's settings of the
+//! in-app API reviewer — provider, base URL and model name, one database row — and the API key file
 //! in the data folder's `secrets/` directory. Owner only; every form is CSRF-checked and the
 //! router's body bound applies. The key is never shown back: the page reports only "set" or
 //! "not set" and the change time, and no response, error or log line carries it.
@@ -124,8 +124,8 @@ struct Page {
     /// Why the last form was refused (never the key).
     error: Option<String>,
     /// Whether a reviewer can be built from the stored settings and key right now, by the cheap
-    /// check (a key is set and valid, a model is set, the stored base URL validates); step 4
-    /// sends through `sources::reviewer::build`.
+    /// check (a key is set and valid, a model is set, the stored base URL validates); the send
+    /// path sends through `sources::reviewer::build`.
     ready: bool,
     /// The key's byte bound, for the form and the help text.
     key_max_bytes: usize,
@@ -187,7 +187,7 @@ async fn render(
     // The readiness check is cheap: no TLS client is built and the key is not copied into a
     // String, only read (zeroized) to check the save rule. A read failure (an over-long or
     // otherwise unusable key file) does not fail the page either: it is reported with a fixed
-    // message, the page stays not ready, and both forms stay. `build` stays for step 4's send.
+    // message, the page stays not ready, and both forms stay. `build` stays for the send path.
     let mut key_ready = false;
     if key_set {
         match state.store().secrets().ready() {

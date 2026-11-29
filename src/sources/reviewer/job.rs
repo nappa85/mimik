@@ -1,4 +1,5 @@
-//! The reviewer's send job (docs/api-reviewer-plan.md step 5): one job at a time for the
+//! The reviewer's send job (docs/sources-and-retrieval.md, API reviewer — the send path,
+//! job): one job at a time for the
 //! install, one row per selected page in `source_review_jobs` (migration 042), pages run in
 //! page order as an async task on the application's runtime. `start` refuses while any job's
 //! rows still exist ("save or discard the previous review first"), not only while a task runs.
@@ -19,7 +20,8 @@
 //! job is discarded; saving builds one v2 report of the succeeded pages from the endpoint,
 //! requested model and the source's bundle and PDF hashes stored on the rows at start (the
 //! report's `created_at` comes from the rows' stored `created_at`, so the digest is
-//! deterministic) and feeds it through `sources::reports::import_with` (step 6), which rechecks
+//! deterministic) and feeds it through `sources::reports::import_with` (the send path's
+//! validation and report), which rechecks
 //! the bundle binding against the source's current bundle (the only recheck at save time). A
 //! job with no succeeded page stores no report. The routes pass a session recheck
 //! ([`WriteRecheck`]) into `start`, `save` and `discard`; it runs inside their write

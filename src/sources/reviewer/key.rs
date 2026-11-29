@@ -1,6 +1,6 @@
-//! The reviewer's API key file (docs/api-reviewer-plan.md step 3): `reviewer.key` in the data
-//! folder's `secrets/` directory, outside the database and outside backups (a backup is the
-//! database file plus the `sources/` folder beside it). The folder is 0700 and the file 0600
+//! The reviewer's API key file (docs/sources-and-retrieval.md, API reviewer): `reviewer.key` in
+//! the data folder's `secrets/` directory, outside the database and outside backups (a backup is
+//! the database file plus the `sources/` folder beside it). The folder is 0700 and the file 0600
 //! whatever the umask (the temporary file is `fchmod`ed, not just created with a mode); a write
 //! is atomic (a temporary file in the same folder, fsync, rename, directory fsync), so a rename
 //! replaces the file whatever its previous mode or kind was. The key is never shown back (the
@@ -95,8 +95,8 @@ pub(crate) enum KeyPageStatus {
     NotPrivate,
 }
 
-/// The key's identity for later binding (step 4's send hash): the file's change time plus a
-/// digest of the key. Held in memory only: never stored, never shown.
+/// The key's identity for later binding (the send path's binding hash): the file's change time
+/// plus a digest of the key. Held in memory only: never stored, never shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyIdentity {
     pub changed_at: i64,
@@ -166,7 +166,7 @@ impl Secrets {
         not(test),
         expect(
             dead_code,
-            reason = "called by the send path of docs/api-reviewer-plan.md step 4"
+            reason = "called by the send path of the API reviewer (docs/sources-and-retrieval.md)"
         )
     )]
     pub(crate) fn status(&self) -> Result<Option<KeyStatus>, AppError> {
@@ -315,8 +315,9 @@ fn check_private(stat: &rustix::fs::Stat) -> Result<(), AppError> {
 }
 
 /// The reviewer key's identity (change time plus digest, in memory only) for later binding
-/// (step 4's send hash); `None` when no key is set. The key file is read on a blocking thread —
-/// it is file I/O, so it is never read on an async worker directly nor under the store lock.
+/// (the send path's binding hash); `None` when no key is set. The key file is read on a
+/// blocking thread — it is file I/O, so it is never read on an async worker directly nor
+/// under the store lock.
 ///
 /// # Errors
 /// As [`Secrets::read`].

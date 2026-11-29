@@ -1,4 +1,5 @@
-//! The API reviewer's routes on a source (docs/api-reviewer-plan.md part 2): the preview
+//! The API reviewer's routes on a source (docs/sources-and-retrieval.md, API reviewer — the
+//! routes and the page): the preview
 //! (`GET /admin/materials/sources/{id}/reviewer`), the exact image and unit JSON one page
 //! would send, the send (`POST …/reviewer/send`), and the job page with its cancel, save and
 //! discard forms (`…/reviewer/job…`). Owner only; every POST checks `csrf_admission` with a

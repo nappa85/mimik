@@ -1,5 +1,5 @@
-//! The key file (docs/api-reviewer-plan.md step 3): the `secrets/` folder's and the file's
-//! modes, the atomic write, replace and delete, the bounded read and the in-memory identity.
+//! The key file (docs/sources-and-retrieval.md, API reviewer): the `secrets/` folder's and the
+//! file's modes, the atomic write, replace and delete, the bounded read and the in-memory identity.
 //! The key is a dummy; no environment key is read.
 use super::key::{DIRECTORY, KEY_FILE, KEY_MAX_BYTES};
 use crate::Store;

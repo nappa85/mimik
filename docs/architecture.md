@@ -134,9 +134,10 @@ migrations.
 - **Python helpers (`tools/`, Python 3.12, Ruff):** release checks (`package_release.py`,
   `verify_source_package.py`, `smoke_release.py`, `browser_smoke.py` with its
   `*_browser.py` scenarios, `lan_smoke.py`), source preparation and review prototypes
-  (`extract_manual.py`, `review_extraction.py`, `prepare_review.py`, `source_bundle.py`,
-  `evidence_forest.py`), profilers (`*_profile.py`), and benchmark prototypes (tool-loop,
-  local RAG, decision models and router, model screens, `fetch_models.py`, queue runners).
+  (`extract_manual.py`, `prepare_review.py`, `crosscheck_text_layer.py`, `source_bundle.py`,
+  `suggestion_report.py`, `evidence_forest.py`), profilers (`*_profile.py`), and benchmark
+  prototypes (tool-loop, local RAG, decision models and router, model screens, `fetch_models.py`,
+  queue runners).
   Benchmarks follow the prototype tier: they are not part of or required by the runtime
   binary, but ship in the corresponding source package (`Cargo.toml` `include`). Tests are `tools/test_*.py`.
 - **Development examples (`examples/`):** `source_fixture` (synthetic source bundle for tests

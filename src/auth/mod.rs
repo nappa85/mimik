@@ -123,8 +123,8 @@ pub struct AuthOptions {
     pub uploads: Option<crate::sources::uploads::Uploads>,
     /// The interpretation assistant (`--assistant`, step 2c-1); `None` is off.
     pub assistant: Option<crate::assistant::AssistantHandle>,
-    /// The in-app API reviewer's job manager (docs/api-reviewer-plan.md step 5), opened once at
-    /// startup; `None` only for local commands that never serve.
+    /// The in-app API reviewer's job manager (docs/sources-and-retrieval.md, API reviewer — the
+    /// send path), opened once at startup; `None` only for local commands that never serve.
     pub reviewer: Option<crate::sources::reviewer::job::Manager>,
     pub network: crate::network::Network,
     pub external_url: Option<url::Url>,
