@@ -7,17 +7,23 @@ Each viewport/JavaScript combination gets its own database and Owner session.
 
 import argparse
 import json
-import re
 import sqlite3
 import tempfile
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from assist_demo import OWNER, create_accounts, demo_passwords, fresh_directory
-from browser_smoke import CSP_PROBE, csp_clean, no_overflow
+from browser_smoke import (
+    BUSY_CROP,
+    CSP_PROBE,
+    REGION_CROP,
+    BusyCrops,
+    crops_settled,
+    csp_clean,
+    no_overflow,
+)
 from smoke_release import registry_cli, require, start, stop, wait_until
 
-REGION_CROP = re.compile(r"/admin/materials/pages/\d+/units/\d+/image")
 ORIGIN = "http://127.0.0.1:3000"
 COUNTS = {"correction": 4, "reject": 1, "merge": 1, "missing_text": 1, "note": 2}
 STRICT_CSP = (
@@ -159,15 +165,8 @@ class Checks:
         self.consoles = []
         self.errors = []
         self.expected_conflicts = set()
-        self.injected_crops = set()
-        self.recovered_crops = set()
-        self.busy_crops = set()
-        self.nojs_busy = {}
+        self.crops = BusyCrops(javascript)
         self.exhausted_crop = None
-        # Main-frame documents per tab: a busy crop of a document already left cannot finish
-        # its retry, and that is expected (SRC-8).
-        self.document = {}
-        self.left_busy = set()
 
     def page(self):
         page = self.context.new_page()
@@ -179,67 +178,17 @@ class Checks:
             ),
         )
         page.on("pageerror", lambda error: self.errors.append(str(error)))
-        page.on("response", lambda response: self.crop_response(page, response))
-        page.on(
-            "request",
-            lambda request: self.new_document(page)
-            if request.is_navigation_request() and request.frame == page.main_frame
-            else None,
-        )
+        self.crops.watch(page, self.consoles)
         self.pages.append(page)
         return page
 
-    def new_document(self, page):
-        self.nojs_busy[page] = 0
-        self.document[page] = self.document.get(page, 0) + 1
-        busy = "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
-        for index, (kind, text, url, tab) in enumerate(self.consoles):
-            if (
-                tab is page
-                and kind == "error"
-                and text == busy
-                and REGION_CROP.fullmatch(urlsplit(url).path)
-            ):
-                self.left_busy.add(index)
-
-    def crop_response(self, page, response):
-        path = urlsplit(response.url).path
-        if not REGION_CROP.fullmatch(path):
-            return
-        if response.status == 503:
-            self.busy_crops.add(response.url)
-            self.recovered_crops.discard(path)
-            if not self.javascript:
-                self.nojs_busy[page] = self.nojs_busy.get(page, 0) + 1
-
     def crops_ready(self, page):
         if self.javascript:
-            wait_until(
-                page,
-                """({exhausted, contended}) => [...document.querySelectorAll('.source-region img')]
-                .filter(i => i.currentSrc).every(i => {
-                  const status = i.closest('figure').querySelector('.region-status')?.textContent.trim();
-                  // Under contention (one crop job, SRC-8) retries may run out: the documented
-                  // fallback is a settled state too. The injected cases prove retry and fallback.
-                  const fallback = status ===
-                    'Region preview unavailable; inspect the full-page image or open the region link for details.';
-                  return (i.complete && i.naturalWidth > 0 && status === 'Region preview loaded.') ||
-                    (fallback && (contended || new URL(i.src).pathname === exhausted));
-                })""",
-                arg={"exhausted": self.exhausted_crop, "contended": len(self.pages) > 1},
-                timeout=20000,
-            )
-            self.recovered_crops.update(
-                page.locator(".source-region img").evaluate_all(
-                    "images => images.filter(i => (i.complete && i.naturalWidth > 0) ||"
-                    " i.closest('figure').querySelector('.region-status')?.textContent.trim()"
-                    " === 'Region preview unavailable; inspect the full-page image or open the"
-                    " region link for details.')"
-                    ".map(i => new URL(i.src).pathname)"
-                )
+            self.crops.note_recovered(
+                crops_settled(page, exhausted=self.exhausted_crop, contended=len(self.pages) > 1)
             )
         else:
-            require(self.nojs_busy.get(page, 0) <= 60, "Unbounded no-JS busy crops")
+            require(self.crops.nojs.get(page, 0) <= 60, "Unbounded no-JS busy crops")
             original = page.locator("#review-image > img")
             if original.count():
                 require(
@@ -267,26 +216,15 @@ class Checks:
         expected_message = (
             "Failed to load resource: the server responded with a status of 409 (Conflict)"
         )
-        busy_crop = "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        busy_crop = BUSY_CROP
 
         def unexpected():
             return [
                 (text, url)
                 for index, (kind, text, url, _) in enumerate(self.consoles)
                 if kind == "error"
-                and index not in self.left_busy
+                and not self.crops.accepts(index, kind, text, url)
                 and not (url in self.expected_conflicts and text == expected_message)
-                and not (
-                    text == busy_crop
-                    and (
-                        # Injected by request routing (no server response event is relied on).
-                        urlsplit(url).path in self.injected_crops
-                        or (
-                            url in self.busy_crops
-                            and (urlsplit(url).path in self.recovered_crops or not self.javascript)
-                        )
-                    )
-                )
             ]
 
         # A lazy crop can be requested (and found busy) after the settle above, e.g. when
@@ -343,7 +281,7 @@ def crop_retries(checks, page, path, units):
     once = f"{path}/units/{units[1]}/image"
     always = f"{path}/units/{units[2]}/image"
     attempts = {once: [], always: []}
-    checks.injected_crops.update(attempts)
+    checks.crops.injected.update(attempts)
     checks.exhausted_crop = always
 
     def route_crop(route):
@@ -413,7 +351,7 @@ def crop_retries(checks, page, path, units):
     # Leave the deliberately broken document before demanding normal crop recovery again.
     checks.goto(page, "/admin/materials")
     checks.exhausted_crop = None
-    checks.injected_crops.clear()
+    checks.crops.injected.clear()
 
 
 def overlay(checks, page, path, manifest, units, suggestions):
@@ -1118,7 +1056,7 @@ def scenario(
         checks.clean(page)
     if not javascript:
         print(
-            f"No-JS busy crop URLs (L-SRC-11; full-page fallback checked): {len(checks.busy_crops)}"
+            f"No-JS busy crop URLs (L-SRC-11; full-page fallback checked): {len(checks.crops.busy)}"
         )
 
 

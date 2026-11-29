@@ -26,6 +26,11 @@ struct Args {
     database: Option<std::path::PathBuf>,
     #[command(flatten)]
     assistant: AssistantArgs,
+    /// The API reviewer's development-only flags (browser check against a loopback fake
+    /// provider); never present in a release build.
+    #[cfg(feature = "dev-endpoint")]
+    #[command(flatten)]
+    reviewer_development: DevelopmentReviewer,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -81,6 +86,34 @@ struct DevelopmentAssistant {
     /// Development only: the file holding that server's API key.
     #[arg(long = "assistant-dev-token-file", requires = "endpoint")]
     token_file: Option<std::path::PathBuf>,
+}
+
+/// The API reviewer's development flags (development builds only, never a release; the browser
+/// check's fake provider on loopback). The stored base URL stays an ordinary `https://<host>`
+/// URL and passes the normal settings validation; only the reviewer's transport differs.
+#[cfg(feature = "dev-endpoint")]
+#[derive(clap::Args)]
+struct DevelopmentReviewer {
+    /// Development only: the reviewer's HTTPS client resolves this host to a fixed loopback
+    /// address, `host=127.0.0.1:port` (repeatable). Only the address is replaced: the port
+    /// still comes from the stored base URL (an explicit port there wins, else 443), so the
+    /// fake's port belongs in the base URL. Every other host stays public-only.
+    #[arg(
+        long = "reviewer-dev-resolve",
+        value_name = "HOST=ADDR",
+        value_parser = parse_reviewer_dev_resolve
+    )]
+    resolve: Vec<(String, std::net::SocketAddr)>,
+    /// Development only: the PEM file holding the only root CA the reviewer's HTTPS client
+    /// trusts (the browser check's throwaway CA).
+    #[arg(long = "reviewer-dev-ca", value_name = "PEM")]
+    ca: Option<std::path::PathBuf>,
+}
+
+/// The value parser of `--reviewer-dev-resolve`, in the library so the rule is tested there.
+#[cfg(feature = "dev-endpoint")]
+fn parse_reviewer_dev_resolve(raw: &str) -> Result<(String, std::net::SocketAddr), String> {
+    mimik::sources::reviewer::development::parse_resolve(raw)
 }
 
 /// The data directory: the database's folder, absolute.
@@ -414,7 +447,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     // The API reviewer's job manager: one job at a time, opened once; a job that was running
     // is marked interrupted here, its succeeded pages stay and can still be saved as a report.
-    options.reviewer = Some(mimik::sources::reviewer::job::Manager::open(store.clone()).await?);
+    // In a dev-endpoint build with the reviewer's development flags, over the development
+    // transport (loopback fake provider) instead of the shipped one.
+    options.reviewer = Some(reviewer_manager(&args, &store).await?);
     #[cfg(target_os = "linux")]
     if auth {
         let upload_store = store.clone();
@@ -545,9 +580,43 @@ async fn local_command(
     Ok(())
 }
 
+/// The API reviewer's job manager, opened once at startup: the shipped transport, or in a
+/// `dev-endpoint` build that was started with `--reviewer-dev-resolve`/`--reviewer-dev-ca`,
+/// the development transport built from them (the browser check's loopback fake provider).
+async fn reviewer_manager(
+    args: &Args,
+    store: &Store,
+) -> Result<mimik::sources::reviewer::job::Manager, Box<dyn std::error::Error>> {
+    #[cfg(feature = "dev-endpoint")]
+    if !args.reviewer_development.resolve.is_empty() || args.reviewer_development.ca.is_some() {
+        let ca_pem = match &args.reviewer_development.ca {
+            Some(path) => Some(std::fs::read(path)?),
+            None => None,
+        };
+        println!(
+            "DEVELOPMENT ONLY: the API reviewer uses the development transport (--reviewer-dev-*)."
+        );
+        return Ok(mimik::sources::reviewer::development::open_manager(
+            store.clone(),
+            args.reviewer_development.resolve.clone(),
+            ca_pem,
+        )
+        .await?);
+    }
+    #[cfg(not(feature = "dev-endpoint"))]
+    let _ = args;
+    Ok(mimik::sources::reviewer::job::Manager::open(store.clone()).await?)
+}
+
 fn validate_serving_args(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(all(target_os = "linux", feature = "dev-endpoint"))]
     if args.command.is_some() && args.upload_dev_worker_ms.is_some() {
+        return Err("Serving options cannot be combined with operator subcommands.".into());
+    }
+    #[cfg(feature = "dev-endpoint")]
+    if args.command.is_some()
+        && (!args.reviewer_development.resolve.is_empty() || args.reviewer_development.ca.is_some())
+    {
         return Err("Serving options cannot be combined with operator subcommands.".into());
     }
     if args.command.is_some()

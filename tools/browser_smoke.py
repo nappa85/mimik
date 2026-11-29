@@ -1,6 +1,7 @@
 """Offline Chromium checks of the shipped artifact, with synthetic inputs only."""
 
 import argparse
+import re
 import signal
 import sqlite3
 import subprocess
@@ -76,6 +77,106 @@ def no_overflow(page, label):
         "({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})"
     )
     require(sizes["scroll"] <= sizes["width"] + 2, f"Document overflow on {label}: {sizes}")
+
+
+# A unit's region-crop route: the only requests that can answer 503 by design.
+REGION_CROP = re.compile(r"/admin/materials/pages/\d+/units/\d+/image")
+# Chromium's console error for exactly one failed crop request (the admission limit answers
+# 503 with `Retry-After: 1`, SRC-8).
+BUSY_CROP = (
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+)
+
+
+class BusyCrops:
+    """Tracks the region-crop admission limit so a check accepts its console error only when a
+    region-crop response really came back 503: the exact `BUSY_CROP` message for a crop URL in
+    `busy` (or a path request routing injected as busy, or one the page's script retried to
+    success), and entries of documents already left while busy (their retry cannot finish). Not
+    a blanket filter on 503 messages: any other console error stays an error."""
+
+    def __init__(self, javascript):
+        self.javascript = javascript
+        self.busy = set()  # crop URLs that answered 503
+        self.recovered = set()  # crop paths that later loaded (the script's retry)
+        self.injected = set()  # crop paths request routing fulfilled with 503
+        self.left = set()  # console-entry indices of documents left while busy
+        self.nojs = {}  # per page: busy crops seen since its last navigation
+
+    def watch(self, page, consoles):
+        """Registers the page's handlers. `consoles` is the shared list the page's console
+        handler appends `(kind, text, url, page)` entries to."""
+        page.on("response", lambda response: self.response(page, response))
+        page.on(
+            "request",
+            lambda request: self.navigation(page, consoles)
+            if request.is_navigation_request() and request.frame == page.main_frame
+            else None,
+        )
+
+    def response(self, page, response):
+        path = urlsplit(response.url).path
+        if not REGION_CROP.fullmatch(path):
+            return
+        if response.status == 503:
+            self.busy.add(response.url)
+            self.recovered.discard(path)
+            if not self.javascript:
+                self.nojs[page] = self.nojs.get(page, 0) + 1
+
+    def navigation(self, page, consoles):
+        self.nojs[page] = 0
+        for index, (kind, text, url, tab) in enumerate(consoles):
+            if (
+                tab is page
+                and kind == "error"
+                and text == BUSY_CROP
+                and REGION_CROP.fullmatch(urlsplit(url).path)
+            ):
+                self.left.add(index)
+
+    def note_recovered(self, paths):
+        self.recovered.update(paths)
+
+    def accepts(self, index, kind, text, url):
+        """Whether console entry `index` is an accepted busy-crop message."""
+        if index in self.left:
+            return True
+        if kind != "error" or text != BUSY_CROP:
+            return False
+        path = urlsplit(url).path
+        return path in self.injected or (
+            url in self.busy and (path in self.recovered or not self.javascript)
+        )
+
+
+def crops_settled(page, exhausted=None, contended=False, timeout=20_000):
+    """Waits, with JavaScript on, until every region crop of `page` that has a source has
+    settled: loaded with its "Region preview loaded." status, or the documented fallback
+    (under contention — one crop job, SRC-8 — or for `exhausted`). Returns the settled crop
+    paths (loaded or fallback), to feed to `BusyCrops.note_recovered`: a crop that answered
+    503 and was then retried successfully by the page script must not fail the run."""
+    wait_until(
+        page,
+        """({exhausted, contended}) => [...document.querySelectorAll('.source-region img')]
+        .filter(i => i.currentSrc).every(i => {
+          const status = i.closest('figure').querySelector('.region-status')?.textContent.trim();
+          // Under contention (one crop job, SRC-8) retries may run out: the documented
+          // fallback is a settled state too. The injected cases prove retry and fallback.
+          const fallback = status ===
+            'Region preview unavailable; inspect the full-page image or open the region link for details.';
+          return (i.complete && i.naturalWidth > 0 && status === 'Region preview loaded.') ||
+            (fallback && (contended || new URL(i.src).pathname === exhausted));
+        })""",
+        arg={"exhausted": exhausted, "contended": contended},
+        timeout=timeout,
+    )
+    return page.locator(".source-region img").evaluate_all(
+        "images => images.filter(i => (i.complete && i.naturalWidth > 0) ||"
+        " i.closest('figure').querySelector('.region-status')?.textContent.trim()"
+        " === 'Region preview unavailable; inspect the full-page image or open the region link for details.')"
+        ".map(i => new URL(i.src).pathname)"
+    )
 
 
 def run_scenario(browser, viewport):

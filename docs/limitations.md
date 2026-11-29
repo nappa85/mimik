@@ -277,6 +277,8 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
   (events and span fields alike) and asserts that no 8-character substring of the key appears
   in anything captured.
 - **L-SRC-14** [API reviewer] A session revoked after a review job's rows are inserted does not stop the running job: it keeps sending its remaining pages (the write recheck guards the start, save and discard writes, not the sends).
+- **L-SRC-15** [API reviewer] The providers' image limits (bytes and pixel dimensions, the per-provider constants of `Provider::image_max_pixels`/`image_max_bytes`) and their retention/data-use terms are unverified against the providers' public API docs (open in TODO.md, "API reviewer: still open"). No retention claim is made anywhere: only `store: false` is sent to OpenAI. Mistral was verified live on 2026-11-28 on one manual (`docs/results.md`); OpenAI and Anthropic stay fixture-only.
+- **L-SRC-16** [API reviewer] The browser check of the reviewer (`tools/reviewer_browser.py`, CI `browser-smoke`) runs on a `dev-endpoint` build with the development-only `--reviewer-dev-resolve`/`--reviewer-dev-ca` flags against a loopback fake HTTPS provider, not on the release binary: a release build has neither flag nor any code path for them, and its transport stays public-only over the platform trust store (DEP-34, SRC-24).
 - **C8** [sources] Page dimensions live only in `prepared_json`, so every region crop scans up to 24 MiB. Store them as columns.
 - **C10** [sources] Import validates polygon bounds but not degeneracy or point order; the crop rejects only zero-area rectangles.
 - **L-REG-1** [sources] Region previews reject cICP, mDCV and cLLI and reduce 16-bit to 8-bit; the 512 MiB per-job figure is unmeasured.

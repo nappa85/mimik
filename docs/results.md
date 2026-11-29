@@ -5,6 +5,30 @@ Product-relevant measurements come first, then model and benchmark results. Raw 
 logs, reports) stays local under `target/` and is not in the repository. The tooling is
 described in [evaluation-tooling.md](evaluation-tooling.md).
 
+## In-app API reviewer live trial (2026-11-28)
+
+The in-app API reviewer (`/admin/reviewer`, `docs/sources-and-retrieval.md`) on the release
+binary of master 0893807, with the owner's Mistral key, `mistral-large-latest` and
+`https://api.mistral.ai`, on the MÖRK BORG IT bundle (PDF pages 22-39): the default selection,
+all 18 incomplete pages, one job. Compared with the earlier visual review of the same pages
+(40 corrected units) and with `tools/review_extraction.py`'s 2026-11-26 report on the same
+bundle (below), by unit id, in a fresh import of the same bundle. Suggestions only: the owner
+checked none of them, so precision is not measured.
+
+- Pages: 18 of 18 succeeded; the job took 1,070 s.
+- Preview: 1.1 s; it sent 124,124 bytes of unit JSON and 7,786,082 bytes of page images.
+- Usage, summed over the pages: 66,328 input tokens and 85,008 output tokens, of which 79,175
+  were reasoning — 151,336 in total; per page, input ranged from 1,740 to 10,129 tokens.
+- Report: 26 issues, made of 20 corrections on 19 units and 6 notes.
+- Comparison: the app's corrections matched 14 of the visual review's 40 corrected units;
+  `tools/review_extraction.py`'s report matched 17; the two tools agreed on 16 corrected units.
+
+Conclusion: sending the page images instead of the embedded image data keeps per-page input at
+1.7k-10k tokens, against the Python tool's 115k-380k on image-heavy pages, so every page fits
+without stripping the payload. The app found fewer corrections than the Python tool, with a
+similar overlap with the visual review (14 of 40 against 17 of 40). Neither tool replaces the
+owner's page review.
+
 ## Mistral as the optional extraction reviewer (2026-11-26)
 
 `tools/review_extraction.py` on the MÖRK BORG IT bundle (`review-ready-dbb4…`, PDF pages

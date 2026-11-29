@@ -7,6 +7,75 @@ fn synthetic_upload_worker_flag_is_development_only() {
     #[cfg(not(all(target_os = "linux", feature = "dev-endpoint")))]
     assert!(parsed.is_err());
 }
+
+/// The reviewer's development flags exist only in `dev-endpoint` builds: a release binary has
+/// neither flag nor any code path for them, so clap refuses them as unknown.
+#[test]
+fn reviewer_development_flags_are_development_only() {
+    for flags in [
+        vec![
+            "mimik",
+            "--reviewer-dev-resolve",
+            "provider.example=127.0.0.1:8443",
+        ],
+        vec!["mimik", "--reviewer-dev-ca", "ca.pem"],
+        vec![
+            "mimik",
+            "--reviewer-dev-resolve",
+            "provider.example=127.0.0.1:8443",
+            "--reviewer-dev-ca",
+            "ca.pem",
+        ],
+    ] {
+        let parsed = Args::try_parse_from(flags.clone());
+        #[cfg(feature = "dev-endpoint")]
+        assert!(
+            parsed.is_ok(),
+            "{flags:?} was refused in a dev-endpoint build"
+        );
+        #[cfg(not(feature = "dev-endpoint"))]
+        assert!(
+            parsed.is_err(),
+            "{flags:?} was accepted without dev-endpoint"
+        );
+    }
+    #[cfg(feature = "dev-endpoint")]
+    {
+        let args = Args::try_parse_from([
+            "mimik",
+            "--reviewer-dev-resolve",
+            "provider.example=127.0.0.1:8443",
+            "--reviewer-dev-ca",
+            "ca.pem",
+        ])
+        .unwrap();
+        assert_eq!(
+            args.reviewer_development.resolve,
+            vec![(
+                "provider.example".to_owned(),
+                "127.0.0.1:8443".parse().unwrap()
+            )]
+        );
+        assert_eq!(
+            args.reviewer_development.ca,
+            Some(std::path::PathBuf::from("ca.pem"))
+        );
+        // The flags are serving options: they do not combine with operator subcommands.
+        let with_command =
+            Args::try_parse_from(["mimik", "--reviewer-dev-ca", "ca.pem", "list-accounts"])
+                .unwrap();
+        assert!(validate_serving_args(&with_command).is_err());
+        // A malformed override is refused at parse time.
+        assert!(
+            Args::try_parse_from([
+                "mimik",
+                "--reviewer-dev-resolve",
+                "provider.example=8.8.8.8:443"
+            ])
+            .is_err()
+        );
+    }
+}
 #[test]
 fn authentication_and_database_defaults_need_no_flags() {
     let normal = Args::try_parse_from(["mimik"]).unwrap();

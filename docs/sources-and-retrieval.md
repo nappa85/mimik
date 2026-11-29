@@ -852,9 +852,13 @@ and the stored base URL validates — it builds no TLS client and copies the key
 `sources::reviewer::build` builds a reviewer from the stored settings and the key file over the
 shared transport of `src/assistant/download/https.rs` (DEP-34): public addresses only, no
 redirects, no proxy, bodies bounded at 4 MiB. The send's `Manager::start` builds it this way; in
-a test build the manager carries the transport it was opened with
-(`Manager::open_with_transport`), so a route test's send reaches its fake provider through the
-manager, not through a process-wide static.
+a test or `dev-endpoint` build the manager carries the transport it was opened with
+(`Manager::open_with_transport`), so a route test's send — or the browser check's loopback fake
+through the `--reviewer-dev-resolve`/`--reviewer-dev-ca` flags, which only `dev-endpoint` builds
+expose — reaches its fake provider through the manager, not through a process-wide static.
+`--reviewer-dev-resolve` replaces only the host's address: the port still comes from the
+stored base URL (an explicit port there wins, else 443), so the fake's port belongs in the
+base URL.
 
 ### The send path (steps 4-6, backend; `src/sources/reviewer/{payload,binding,job}.rs`)
 
@@ -1040,8 +1044,8 @@ code, not provider conformance.
 - Mistral (chat wire, `POST {base}/v1/chat/completions` with `Authorization: Bearer`): the page
   image is a content part
   `{"type":"image_url","image_url":{"url":"data:image/png;base64,…","detail":"auto"}}` — rig
-  sends its default `detail: auto` on user images; whether Mistral accepts `detail` is
-  unverified until the live trial. The findings schema is
+  sends its default `detail: auto` on user images; Mistral accepted it on the wire in the
+  2026-11-28 live trial (`docs/results.md`). The findings schema is
   `response_format: {"type":"json_schema","json_schema":{"name":"Findings","strict":true,"schema":…}}`.
 - OpenAI (Responses route, `POST {base}/v1/responses` with `Authorization: Bearer`): the image is
   a content part

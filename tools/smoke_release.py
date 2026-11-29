@@ -1953,41 +1953,38 @@ def stop(process, log):
 
 
 def smoke_no_assistant(binary, directory):
-    """A release build has no development endpoint (steps 2c-1, 2c-2a): the option's name is
-    not in the binary and it is refused as unknown. The runtime's probe fails closed without
-    a runtime: one JSON line, no level, a non-zero exit."""
-    require(
-        b"assistant-dev-endpoint" not in binary.read_bytes(),
-        "The release binary contains the development endpoint",
-    )
-    require(
-        b"upload-dev-worker-ms" not in binary.read_bytes(),
-        "The release binary contains the synthetic upload worker flag",
-    )
-    upload_unknown = subprocess.run(
-        [str(binary), "--upload-dev-worker-ms", "1"],
-        cwd=directory,
-        env=smoke_environment(directory),
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    require(
-        upload_unknown.returncode == 2 and "unexpected argument" in upload_unknown.stderr,
-        "The release binary accepts the synthetic upload worker flag",
-    )
-    unknown = subprocess.run(
-        [str(binary), "--assistant-dev-endpoint", "http://127.0.0.1:9"],
-        cwd=directory,
-        env=smoke_environment(directory),
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    require(
-        unknown.returncode == 2 and "unexpected argument" in unknown.stderr,
-        "The release binary accepts --assistant-dev-endpoint",
-    )
+    """A release build has no development endpoint (steps 2c-1, 2c-2a) and no reviewer
+    development flags: each option's name is not in the binary and it is refused as unknown.
+    The runtime's probe fails closed without a runtime: one JSON line, no level, a non-zero
+    exit."""
+    for name in (
+        b"assistant-dev-endpoint",
+        b"upload-dev-worker-ms",
+        b"reviewer-dev-resolve",
+        b"reviewer-dev-ca",
+    ):
+        require(
+            name not in binary.read_bytes(),
+            f"The release binary contains the development flag {name.decode()}",
+        )
+    for flag, value in (
+        ("--upload-dev-worker-ms", "1"),
+        ("--assistant-dev-endpoint", "http://127.0.0.1:9"),
+        ("--reviewer-dev-resolve", "provider.example=127.0.0.1:8443"),
+        ("--reviewer-dev-ca", "ca.pem"),
+    ):
+        unknown = subprocess.run(
+            [str(binary), flag, value],
+            cwd=directory,
+            env=smoke_environment(directory),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        require(
+            unknown.returncode == 2 and "unexpected argument" in unknown.stderr,
+            f"The release binary accepts {flag}",
+        )
     models = directory / "probe-models"
     models.mkdir(mode=0o700)
     probe = subprocess.run(

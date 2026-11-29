@@ -11,7 +11,7 @@ use reqwest::{
     header::{CONTENT_ENCODING, CONTENT_RANGE, LOCATION, RANGE},
     redirect::Policy,
 };
-#[cfg(test)]
+#[cfg(any(test, feature = "dev-endpoint"))]
 use std::{collections::HashMap, net::SocketAddr};
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use url::Url;
@@ -100,8 +100,9 @@ pub(crate) struct Endpoints {
     pub addresses: AddressPolicy,
     pub proxy: ProxyMode,
     pub lookup: Option<Lookup>,
-    /// Test-only (the fake hub's addresses); empty in the shipped values.
-    #[cfg(test)]
+    /// Test-only (the fake hub's addresses); empty in the shipped values. The field also
+    /// exists in `dev-endpoint` builds, where the https `Transport` seam carries it.
+    #[cfg(any(test, feature = "dev-endpoint"))]
     pub overrides: HashMap<String, SocketAddr>,
 }
 
@@ -120,7 +121,7 @@ impl Endpoints {
             addresses: AddressPolicy::Public,
             proxy: ProxyMode::System,
             lookup: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "dev-endpoint"))]
             overrides: HashMap::new(),
         }
     }
@@ -229,7 +230,7 @@ impl Client {
             roots: endpoints.roots.clone(),
             addresses: endpoints.addresses,
             lookup: endpoints.lookup.clone(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "dev-endpoint"))]
             overrides: endpoints.overrides.clone(),
             proxy: endpoints.proxy.clone(),
             connect_timeout: CONNECT_TIMEOUT,

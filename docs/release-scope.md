@@ -60,6 +60,17 @@ key or internet access is needed; the assistant and its model downloads are opti
 - **Owner materials.** The Owner registers games and editions at `/admin/rulesets`, and reviews
   imported source pages against the original page images at `/admin/materials`. Source import,
   definition publication and catalogue publication use the command line.
+- **API reviewer (optional).** The Owner sets a provider, base URL and model and stores their
+  own API key at `/admin/reviewer` (the key lives only in the `secrets/` folder, outside the
+  database and outside backups), and sends chosen pages of a source from
+  `/admin/materials/sources/{id}/reviewer` after a confirmed preview; the findings come back
+  as a suggestion report in the existing review screen, decided one by one, and nothing is
+  accepted automatically. Mistral is verified against a fake provider and the offline browser
+  check (CI `browser-smoke`, `tools/reviewer_browser.py` on a `dev-endpoint` build) and was
+  verified live on 2026-11-28 on one manual (`docs/results.md`). OpenAI and Anthropic are
+  fixture-verified only. The providers' image
+  limits and retention/data-use terms are unverified and no retention claim is made
+  (`docs/limitations.md`).
 - **PDF staging.** On Linux, the Owner uploads one PDF at `/admin/materials/uploads`, inspects
   it (a PDF bounded by disk space, not by size), selects any pages of it (a range list or all, up to 20,000 pages), renders, cancels/retries jobs and discards staging. Upload needs
   the sandbox's unprivileged user namespaces and successful availability probe; failure shows
@@ -201,7 +212,9 @@ holding exactly the pinned files);
   long text, overflow and reflow, sharing, source review and sheet editing, runtime sheets
   with and without JavaScript (the sheet module under its strict CSP), and name suggestions
   with "Which one?"; the assistant's page flow runs in a development build (never released)
-  against a fake model server;
+  against a fake model server, and the API reviewer's flow likewise against a fake HTTPS
+  provider (`tools/reviewer_browser.py`, whose development-only endpoint flags the release
+  binary lacks);
 - **lan-smoke:** the same binary on isolated networks with separate clients, the Master event stream and snapshot probe over LAN, loopback and an nginx proxy, a denied subnet
   and an HTTPS reverse proxy, including Secure cookies and rendered QR codes;
 - **llama-runtime:** on Ubuntu 24.04 from the unpacked archive, with the AppArmor user-namespace
@@ -221,7 +234,7 @@ a finished RPG companion.
 
 **Not certified:** physical phone or router setups; Windows, macOS or other CPU architectures;
 browsers other than Chromium; public internet exposure; path-prefix proxying; the assistant as a whole (local endpoint, POC quality, D-D) and the quality or
-speed of any model's interpretations; inference on any GPU (the GPU path was measured on one RX 6650 XT only, outside CI); API providers; PDF extraction or OCR; accuracy of any real manual's extraction; fidelity to
+speed of any model's interpretations; inference on any GPU (the GPU path was measured on one RX 6650 XT only, outside CI); API providers (the in-app API reviewer is verified against a fake provider and the offline browser check, plus one live Mistral trial on one manual, `docs/results.md` 2026-11-28; OpenAI and Anthropic are fixture-only); PDF extraction or OCR; accuracy of any real manual's extraction; fidelity to
 official sheet layouts; any game's rules legality; tamper evidence of change notes (they are
 not sealed or verified); protection against unbounded growth (no per-account write-rate limit
 or storage guard for sheet history and notes).
