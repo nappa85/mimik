@@ -19,31 +19,16 @@ class PrepareSnapshotTests(unittest.TestCase):
         self.assertEqual(prepare_review.extractor_settings({"config": {}, "ocr": None}), {})
 
     def test_a_list_group_is_a_unit_only_without_children(self):
-        box = [[0, 0], [1, 0], [1, 1], [0, 1]]
-        leaf = {
-            "id": "/page/0/ListGroup/1",
-            "block_type": "ListGroup",
-            "polygon": box,
-            "html": "<ul><li>1-2 nulla</li></ul>",
-            "children": [],
-        }
-        self.assertEqual([u["kind"] for u in prepare_review.units(leaf)], ["ListGroup"])
-        item = {
-            "id": "/page/0/ListItem/2",
-            "block_type": "ListItem",
-            "polygon": box,
-            "html": "<li>1-2 nulla</li>",
-            "children": [],
-        }
-        group = dict(
-            leaf, html="<content-ref src='/page/0/ListItem/2'></content-ref>", children=[item]
-        )
-        self.assertEqual([u["kind"] for u in prepare_review.units(group)], ["ListItem"])
-        literal = dict(group, html="<ul><li>1-2 nulla</li></ul>")
-        self.assertEqual([u["kind"] for u in prepare_review.units(literal)], ["ListItem"])
-        self.assertEqual(len(prepare_review.units(dict(leaf, children=None))), 1)
-        with self.assertRaises(ValueError):
-            prepare_review.units(dict(leaf, html="<content-ref src='x'></content-ref>"))
+        # The importer's suite (src/sources/import_tests.rs) runs the same cases.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "list-group-units.json"
+        for case in json.loads(fixture.read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(case["name"]):
+                if case["units"] is None:
+                    with self.assertRaises(ValueError):
+                        prepare_review.units(case["node"])
+                else:
+                    kinds = [u["kind"] for u in prepare_review.units(case["node"])]
+                    self.assertEqual(kinds, case["units"])
 
     def test_verified_inputs_cannot_be_replaced_before_preparation(self):
         for replaced in ["source.json", "source.pdf"]:

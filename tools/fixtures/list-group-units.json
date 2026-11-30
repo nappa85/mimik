@@ -1,0 +1,203 @@
+{
+  "note": "Shared by tools/test_prepare.py (prepare_review.units) and src/sources/import_tests.rs (the importer's collect_units): both must give the same units, or refuse (units null).",
+  "cases": [
+    {
+      "name": "a childless ListGroup is one unit",
+      "node": {
+        "id": "/page/0/ListGroup/1",
+        "block_type": "ListGroup",
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "html": "<ul><li>1-2 nulla</li></ul>",
+        "children": []
+      },
+      "units": [
+        "ListGroup"
+      ]
+    },
+    {
+      "name": "a ListGroup without a children field is one unit",
+      "node": {
+        "id": "/page/0/ListGroup/1",
+        "block_type": "ListGroup",
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "html": "<ul><li>1-2 nulla</li></ul>",
+        "children": null
+      },
+      "units": [
+        "ListGroup"
+      ]
+    },
+    {
+      "name": "a ListGroup with ListItem children gives the items",
+      "node": {
+        "id": "/page/0/ListGroup/1",
+        "block_type": "ListGroup",
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "html": "<content-ref src='/page/0/ListItem/2'></content-ref>",
+        "children": [
+          {
+            "id": "/page/0/ListItem/2",
+            "block_type": "ListItem",
+            "polygon": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "html": "<li>1-2 nulla</li>",
+            "children": []
+          }
+        ]
+      },
+      "units": [
+        "ListItem"
+      ]
+    },
+    {
+      "name": "a ListGroup with literal HTML and children gives the items",
+      "node": {
+        "id": "/page/0/ListGroup/1",
+        "block_type": "ListGroup",
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "html": "<ul><li>1-2 nulla</li></ul>",
+        "children": [
+          {
+            "id": "/page/0/ListItem/2",
+            "block_type": "ListItem",
+            "polygon": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                1
+              ]
+            ],
+            "html": "<li>1-2 nulla</li>",
+            "children": []
+          }
+        ]
+      },
+      "units": [
+        "ListItem"
+      ]
+    },
+    {
+      "name": "a childless ListGroup that references content is refused",
+      "node": {
+        "id": "/page/0/ListGroup/1",
+        "block_type": "ListGroup",
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "html": "<content-ref src='x'></content-ref>",
+        "children": []
+      },
+      "units": null
+    }
+  ]
+}

@@ -183,9 +183,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   database runs the same query (search derive), so after a successful open only a transient
   storage error fails it; a test needs a seam in `run()` (2026-11-30). The owner check's order
   is covered (`tests/start_refusal.rs`).
-- Sources (SRC-10 review, Minor): no test runs `prepare_review.py`'s output for a childless
-  `ListGroup` through `Store::import_source`; a shared fixture for both suites would catch the
-  two rules drifting apart.
 
 - macOS and Windows model runtime (ASSIST-34): not verifiable from this host.
 - **GPU back in service (2026-10-20, after the re-paste):** at 143 W for 5 min with the fan

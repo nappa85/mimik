@@ -818,3 +818,7 @@ fn report(
         unavailable,
     }
 }
+
+#[cfg(test)]
+#[path = "import_tests.rs"]
+mod tests;
