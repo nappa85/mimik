@@ -162,7 +162,13 @@ async fn late_redemption_admission_failure_offers_fresh_get_and_preserves_creden
     sessions.create(&mut owner).await.unwrap();
     let auth = RequestAuth::fixture(1, owner.id, now + 600);
     let issued = Accounts::new(store.clone())
-        .browser_invite(auth, "late-player".into(), "Late player".into(), 0)
+        .browser_invite(
+            auth.clone(),
+            auth.csrf_fixture(),
+            "late-player".into(),
+            "Late player".into(),
+            0,
+        )
         .await
         .unwrap();
     let mut anonymous = record(now);

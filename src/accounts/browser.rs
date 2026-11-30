@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     AppError,
-    auth::{RequestAuth, with_domain_request},
+    auth::{CsrfAdmission, RequestAuth, with_domain_request},
     pagination::Listing,
 };
 use rusqlite::TransactionBehavior;
@@ -35,6 +35,7 @@ impl Accounts {
     pub(crate) async fn browser_invite(
         &self,
         auth: RequestAuth,
+        csrf: CsrfAdmission,
         login: String,
         display: String,
         expected: i64,
@@ -44,7 +45,7 @@ impl Accounts {
             .run_bounded_auth(move |db| {
                 with_domain_request(auth.clone(), || {
                     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                    let now = auth.recheck_owner(&tx)?;
+                    let now = csrf.recheck_owner_write(&tx, &auth)?;
                     let (id, epoch, action) = reserve(&tx, &login, &display, Some(expected))?;
                     let token = issue_to(&tx, id, epoch, "enroll", now, |_| Ok(()))?;
                     browser_event(&tx, &auth, id, epoch, now, action)?;
@@ -63,6 +64,7 @@ impl Accounts {
     pub(crate) async fn browser_reset(
         &self,
         auth: RequestAuth,
+        csrf: CsrfAdmission,
         id: i64,
         expected: i64,
     ) -> Result<Issued, AppError> {
@@ -70,7 +72,7 @@ impl Accounts {
             .run_bounded_auth(move |db| {
                 with_domain_request(auth.clone(), || {
                     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                    let now = auth.recheck_owner(&tx)?;
+                    let now = csrf.recheck_owner_write(&tx, &auth)?;
                     if is_owner(&tx, id)? {
                         return Err(AppError::Invalid(
                             "Owner reset issuance requires the local CLI.",
@@ -94,6 +96,7 @@ impl Accounts {
     pub(crate) async fn browser_disable(
         &self,
         auth: RequestAuth,
+        csrf: CsrfAdmission,
         id: i64,
         expected: i64,
     ) -> Result<(), AppError> {
@@ -101,7 +104,7 @@ impl Accounts {
             .run_bounded_auth(move |db| {
                 with_domain_request(auth.clone(), || {
                     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                    let now = auth.recheck_owner(&tx)?;
+                    let now = csrf.recheck_owner_write(&tx, &auth)?;
                     if is_owner(&tx, id)? {
                         return Err(AppError::Invalid(
                             "Owner disablement requires the local CLI.",

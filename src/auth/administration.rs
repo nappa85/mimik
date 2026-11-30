@@ -1,5 +1,5 @@
 //! Full-document account administration and manual credential redemption.
-use super::{AuthResult, AuthState, check_csrf, csrf_admission, form_token, owner_auth, throttle};
+use super::{AuthResult, AuthState, csrf_admission, form_token, owner_auth, throttle};
 use crate::{
     AppError,
     accounts::{Summary, browser::Issued, digest_bytes},
@@ -122,12 +122,12 @@ async fn invite(
     Form(form): Form<Invite>,
 ) -> AuthResult {
     let auth = owner_auth(&state, &session).await?;
-    check_csrf(&session, &form.csrf).await?;
+    let csrf = csrf_admission(&session, &form.csrf).await?;
     issuance(
         &state.options.origin(),
         &state
             .accounts
-            .browser_invite(auth, form.login, form.display_name, form.epoch)
+            .browser_invite(auth, csrf, form.login, form.display_name, form.epoch)
             .await
             .map_err(|err| error(&err))?,
     )
@@ -152,20 +152,20 @@ async fn change(
     Form(form): Form<Change>,
 ) -> AuthResult {
     let auth = owner_auth(&state, &session).await?;
-    check_csrf(&session, &form.csrf).await?;
+    let csrf = csrf_admission(&session, &form.csrf).await?;
     match form.action {
         Action::Reset => issuance(
             &state.options.origin(),
             &state
                 .accounts
-                .browser_reset(auth, id, form.epoch)
+                .browser_reset(auth, csrf, id, form.epoch)
                 .await
                 .map_err(|err| error(&err))?,
         ),
         Action::Disable => {
             state
                 .accounts
-                .browser_disable(auth, id, form.epoch)
+                .browser_disable(auth, csrf, id, form.epoch)
                 .await
                 .map_err(|err| error(&err))?;
             Ok(Redirect::to("/admin").into_response())

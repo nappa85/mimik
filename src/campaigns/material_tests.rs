@@ -2625,6 +2625,7 @@ async fn material_schema14_upgrade_preserves_source_account_and_private_history(
     crate::accounts::Accounts::new(store.clone())
         .browser_invite(
             auth[0].clone(),
+            auth[0].csrf_fixture(),
             "retained".into(),
             "Retained account".into(),
             0,

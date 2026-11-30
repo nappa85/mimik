@@ -59,8 +59,7 @@ impl Store {
         self.run_bounded_auth(move |db| {
             with_domain_request(auth.clone(), || {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                auth.recheck_owner(&tx)?;
-                csrf.recheck(&tx)?;
+                csrf.recheck_owner_write(&tx, &auth)?;
                 let event = transition(&tx)?;
                 if let Some(event) = event {
                     tx.execute(
@@ -68,8 +67,7 @@ impl Store {
                         params![event, auth.account_id(), auth.epoch(), auth.digest()],
                     )?;
                 }
-                auth.recheck_owner(&tx)?;
-                csrf.recheck(&tx)?;
+                csrf.recheck_owner_write(&tx, &auth)?;
                 tx.commit()?;
                 Ok(event.is_some())
             })

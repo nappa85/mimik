@@ -186,10 +186,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
 - Sources (SRC-10 review, Minor): no test runs `prepare_review.py`'s output for a childless
   `ListGroup` through `Store::import_source`; a shared fixture for both suites would catch the
   two rules drifting apart.
-- CSRF defence in depth (Opus, review screen confirmation, Minor): `src/registry_admin.rs`
-  (`owner_write`) and `src/accounts/mod.rs` recheck the CSRF admission without binding it to the
-  Owner's session and principal, as the material writes now do (`recheck_owner_write`). Not
-  exploitable today (both come from one request session).
 
 - macOS and Windows model runtime (ASSIST-34): not verifiable from this host.
 - **GPU back in service (2026-10-20, after the re-paste):** at 143 W for 5 min with the fan

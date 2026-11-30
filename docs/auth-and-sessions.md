@@ -273,6 +273,10 @@ Owner-only, under `src/auth/administration.rs`, `materials.rs`, `rulesets.rs`:
 - `/admin/materials`: imported source inspection, page images, unit decisions and page
   completeness (review POST body limit 320 KiB). `/admin/rulesets`: ruleset and legacy
   alias registration.
+- Account, material and ruleset writes recheck the CSRF admission inside their write
+  transaction, bound to the Owner's session and account (`recheck_owner_write`): a token
+  from another live session, or one rotated since the request was admitted, is refused
+  (403).
 - Browser actions add immutable sidecars (Owner ID, epoch, one-way session digest) to
   the domain event: `account_web_events`, `source_web_events`, `registry_web_events`.
   CLI events say `local_operator` or `credential_redemption`. No secrets in events.

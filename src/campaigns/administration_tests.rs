@@ -131,9 +131,17 @@ async fn verify_reset_disable(
     app: &axum::Router,
     auth: &[RequestAuth],
 ) {
-    let reset = accounts.browser_reset(auth[0].clone(), 6, 2).await.unwrap();
+    let reset = accounts
+        .browser_reset(auth[0].clone(), auth[0].csrf_fixture(), 6, 2)
+        .await
+        .unwrap();
     assert_eq!(reset.account.epoch, 3);
-    assert!(accounts.browser_reset(auth[0].clone(), 6, 2).await.is_err());
+    assert!(
+        accounts
+            .browser_reset(auth[0].clone(), auth[0].csrf_fixture(), 6, 2)
+            .await
+            .is_err()
+    );
     assert_eq!(
         router_request(
             app,
@@ -146,17 +154,27 @@ async fn verify_reset_disable(
         StatusCode::SEE_OTHER
     );
     accounts
-        .browser_disable(auth[0].clone(), 6, 4)
+        .browser_disable(auth[0].clone(), auth[0].csrf_fixture(), 6, 4)
         .await
         .unwrap();
-    assert!(accounts.browser_reset(auth[0].clone(), 6, 5).await.is_err());
     assert!(
         accounts
-            .browser_disable(auth[0].clone(), 1, 1)
+            .browser_reset(auth[0].clone(), auth[0].csrf_fixture(), 6, 5)
             .await
             .is_err()
     );
-    assert!(accounts.browser_reset(auth[0].clone(), 1, 1).await.is_err());
+    assert!(
+        accounts
+            .browser_disable(auth[0].clone(), auth[0].csrf_fixture(), 1, 1)
+            .await
+            .is_err()
+    );
+    assert!(
+        accounts
+            .browser_reset(auth[0].clone(), auth[0].csrf_fixture(), 1, 1)
+            .await
+            .is_err()
+    );
     store.run(|db|{
         assert_eq!(db.query_row("SELECT count(*) FROM account_web_events",[],|r|r.get::<_,i64>(0))?,3);
         assert_eq!(db.query_row("SELECT state FROM accounts WHERE id=6",[],|r|r.get::<_,String>(0))?,"disabled");
@@ -164,6 +182,24 @@ async fn verify_reset_disable(
         for sql in ["DELETE FROM account_web_events","UPDATE account_web_events SET actor_epoch=2","INSERT OR REPLACE INTO account_web_events SELECT * FROM account_web_events LIMIT 1"] {assert!(db.execute(sql,[]).is_err());}
         Ok(())
     }).await.unwrap();
+}
+
+async fn owner_invite(
+    accounts: &Accounts,
+    owner: &RequestAuth,
+    login: impl Into<String>,
+    display: &str,
+    epoch: i64,
+) -> Result<crate::accounts::browser::Issued, AppError> {
+    accounts
+        .browser_invite(
+            owner.clone(),
+            owner.csrf_fixture(),
+            login.into(),
+            display.into(),
+            epoch,
+        )
+        .await
 }
 
 #[tokio::test]
@@ -175,7 +211,13 @@ async fn admin_authority_pagination_stale_epochs_and_audit_failure_preserve_stat
     for actor in [&auth[1]] {
         assert!(
             accounts
-                .browser_invite(actor.clone(), "denied".into(), "Denied".into(), 0)
+                .browser_invite(
+                    actor.clone(),
+                    actor.csrf_fixture(),
+                    "denied".into(),
+                    "Denied".into(),
+                    0
+                )
                 .await
                 .is_err()
         );
@@ -187,13 +229,7 @@ async fn admin_authority_pagination_stale_epochs_and_audit_failure_preserve_stat
         );
     }
     for n in 0..46 {
-        accounts
-            .browser_invite(
-                auth[0].clone(),
-                format!("reserved{n}"),
-                "Reserved".into(),
-                0,
-            )
+        owner_invite(&accounts, &auth[0], format!("reserved{n}"), "Reserved", 0)
             .await
             .unwrap();
     }
@@ -204,25 +240,21 @@ async fn admin_authority_pagination_stale_epochs_and_audit_failure_preserve_stat
     assert_eq!(last.rows.len(), 1);
     assert_eq!(last.next, None);
     assert!(accounts.browser_list(auth[0].clone(), -1).await.is_err());
-    let original = accounts
-        .browser_invite(auth[0].clone(), "reissue".into(), "Reissue".into(), 0)
+    let original = owner_invite(&accounts, &auth[0], "reissue", "Reissue", 0)
         .await
         .unwrap();
-    let reissued = accounts
-        .browser_invite(auth[0].clone(), "reissue".into(), "Reissue".into(), 1)
+    let reissued = owner_invite(&accounts, &auth[0], "reissue", "Reissue", 1)
         .await
         .unwrap();
     assert_ne!(*original.token, *reissued.token);
     assert!(
-        accounts
-            .browser_invite(auth[0].clone(), "reissue".into(), "Reissue".into(), 1)
+        owner_invite(&accounts, &auth[0], "reissue", "Reissue", 1)
             .await
             .is_err()
     );
     store.run(|db|{db.execute_batch("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON account_web_events BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END;")?;Ok(())}).await.unwrap();
     assert!(
-        accounts
-            .browser_invite(auth[0].clone(), "rollback".into(), "Rollback".into(), 0)
+        owner_invite(&accounts, &auth[0], "rollback", "Rollback", 0)
             .await
             .is_err()
     );
@@ -244,7 +276,7 @@ async fn admin_authority_pagination_stale_epochs_and_audit_failure_preserve_stat
     assert!(accounts.browser_list(auth[0].clone(), 0).await.is_err());
     assert!(
         accounts
-            .browser_disable(auth[0].clone(), 2, 1)
+            .browser_disable(auth[0].clone(), auth[0].csrf_fixture(), 2, 1)
             .await
             .is_err()
     );
@@ -257,7 +289,13 @@ async fn browser_redemption_rechecks_captured_csrf_after_password_work() {
         let (dir, store, auth, clock) = fixture().await;
         let accounts = Accounts::new(store.clone());
         let issued = accounts
-            .browser_invite(auth[0].clone(), "race-player".into(), "Race".into(), 0)
+            .browser_invite(
+                auth[0].clone(),
+                auth[0].csrf_fixture(),
+                "race-player".into(),
+                "Race".into(),
+                0,
+            )
             .await
             .unwrap();
         let path = dir.path().join("private.sqlite3");
@@ -465,7 +503,7 @@ async fn owner_disable_revokes_player_session_without_altering_private_custody_h
     let saved = insert_sheet(&store, auth[2].clone(), sheet(campaign, 3)).await;
     let accounts = Accounts::new(store.clone());
     accounts
-        .browser_disable(auth[0].clone(), 3, 1)
+        .browser_disable(auth[0].clone(), auth[0].csrf_fixture(), 3, 1)
         .await
         .unwrap();
     assert!(store.private_list(auth[2].clone(), None, 0).await.is_err());
@@ -495,6 +533,7 @@ async fn anonymous_enrollment_uses_durable_csrf_and_never_echoes_credentials() {
     let issued = accounts
         .browser_invite(
             auth[0].clone(),
+            auth[0].csrf_fixture(),
             "anonymous-player".into(),
             "Anonymous".into(),
             0,
@@ -594,7 +633,7 @@ async fn regression_revoked_reset_form_preserves_redemption_destination() {
     let _lock = crate::auth::test_resource_lock().await;
     let (_dir, store, auth, _clock) = fixture().await;
     Accounts::new(store.clone())
-        .browser_reset(auth[0].clone(), 5, 1)
+        .browser_reset(auth[0].clone(), auth[0].csrf_fixture(), 5, 1)
         .await
         .unwrap();
     let app = crate::auth::app(store).await.unwrap();
@@ -612,6 +651,7 @@ async fn nondefault_owner_captured_authority_loses_logout_reset_disable_and_expi
         let issued = accounts
             .browser_invite(
                 auth[0].clone(),
+                auth[0].csrf_fixture(),
                 "initial-invite".into(),
                 "Initial".into(),
                 0,
@@ -657,7 +697,13 @@ async fn nondefault_owner_captured_authority_loses_logout_reset_disable_and_expi
         }
         assert!(matches!(
             accounts
-                .browser_invite(auth[0].clone(), "must-not-exist".into(), "Denied".into(), 0)
+                .browser_invite(
+                    auth[0].clone(),
+                    auth[0].csrf_fixture(),
+                    "must-not-exist".into(),
+                    "Denied".into(),
+                    0
+                )
                 .await,
             Err(AppError::NotFound)
         ));
@@ -689,7 +735,13 @@ async fn credential_retry_keeps_token_clears_password_and_does_not_consume() {
     let _lock = crate::auth::test_resource_lock().await;
     let (_dir, store, auth, _clock) = fixture().await;
     let issued = Accounts::new(store.clone())
-        .browser_invite(auth[0].clone(), "retry-player".into(), "Retry".into(), 0)
+        .browser_invite(
+            auth[0].clone(),
+            auth[0].csrf_fixture(),
+            "retry-player".into(),
+            "Retry".into(),
+            0,
+        )
         .await
         .unwrap();
     let app = crate::auth::app(store.clone()).await.unwrap();
@@ -812,4 +864,62 @@ async fn configured_https_origin_rejects_crossed_origins_and_emits_secure_cookie
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(!response.headers().contains_key("set-cookie"));
     }
+}
+
+#[tokio::test]
+async fn account_writes_refuse_a_stale_or_unbound_csrf_admission() {
+    let _lock = crate::auth::test_resource_lock().await;
+    let (_dir, store, auth, _clock) = fixture().await;
+    let accounts = Accounts::new(store.clone());
+    let snapshot = |store: Store| async move {
+        store
+            .run(|db| {
+                Ok(db.query_row(
+                    "SELECT (SELECT count(*) FROM accounts),(SELECT count(*) FROM account_events),(SELECT count(*) FROM account_credentials),(SELECT group_concat(id||state||epoch) FROM accounts)",
+                    [],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?)),
+                )?)
+            })
+            .await
+            .unwrap()
+    };
+    let before = snapshot(store.clone()).await;
+    // The other session's admission is valid on its own; only the binding to the Owner refuses.
+    let other = auth[1].csrf_fixture();
+    store
+        .run(move |db| other.recheck(db).map(|_| ()))
+        .await
+        .unwrap();
+    for csrf in [auth[0].stale_csrf_fixture(), auth[1].csrf_fixture()] {
+        assert!(matches!(
+            accounts
+                .browser_invite(
+                    auth[0].clone(),
+                    csrf.clone(),
+                    "refused".into(),
+                    "Refused".into(),
+                    0
+                )
+                .await,
+            Err(AppError::NotFound)
+        ));
+        assert!(matches!(
+            accounts
+                .browser_reset(
+                    auth[0].clone(),
+                    csrf.clone(),
+                    auth[2].account_id(),
+                    auth[2].epoch()
+                )
+                .await,
+            Err(AppError::NotFound)
+        ));
+        assert!(matches!(
+            accounts
+                .browser_disable(auth[0].clone(), csrf, auth[2].account_id(), auth[2].epoch())
+                .await,
+            Err(AppError::NotFound)
+        ));
+    }
+    assert_eq!(snapshot(store.clone()).await, before);
 }

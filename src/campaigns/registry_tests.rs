@@ -762,3 +762,41 @@ async fn ruleset_stale_csrf_admission_rejects_registration_with_valid_owner() {
     assert!(matches!(alias_result, Err(AppError::NotFound)));
     assert_eq!(counts(&store).await, before);
 }
+
+#[tokio::test]
+async fn ruleset_csrf_admission_from_another_live_session_is_refused() {
+    let _lock = crate::auth::test_resource_lock().await;
+    let (_dir, store, auth, _clock) = fixture().await;
+    store
+        .register_ruleset(ruleset("bound-game", "Bound game", "first", "First"))
+        .await
+        .unwrap();
+    let before = counts(&store).await;
+    // The other session's admission is valid on its own; only the binding to the Owner refuses.
+    let other = auth[1].csrf_fixture();
+    store
+        .run(move |db| other.recheck(db).map(|_| ()))
+        .await
+        .unwrap();
+    let ruleset_result = store
+        .owner_register_ruleset(
+            auth[0].clone(),
+            auth[1].csrf_fixture(),
+            ruleset("bound-game", "Bound game", "second", "Second"),
+        )
+        .await;
+    assert!(matches!(ruleset_result, Err(AppError::NotFound)));
+    let alias_result = store
+        .owner_register_alias(
+            auth[0].clone(),
+            auth[1].csrf_fixture(),
+            RegisterAlias {
+                game_id: "bound-game".into(),
+                edition_id: "first".into(),
+                legacy_edition: "Unbound alias".into(),
+            },
+        )
+        .await;
+    assert!(matches!(alias_result, Err(AppError::NotFound)));
+    assert_eq!(counts(&store).await, before);
+}
