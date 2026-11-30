@@ -157,7 +157,14 @@ async fn a_failed_name_rows_write_after_the_seal_rolls_back_the_whole_publicatio
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .unwrap();
         let result = publish_in(&tx, &draft, &request, &|_| Ok(()));
-        assert!(result.is_err(), "the name rows write did not fail");
+        let error = format!(
+            "{:?}",
+            result.expect_err("the name rows write did not fail")
+        );
+        assert!(
+            error.contains("injected-failure"),
+            "failed elsewhere: {error}"
+        );
         // The seal was written before the name rows, inside the same transaction.
         assert_eq!(rows(&tx)[5], 1);
     }

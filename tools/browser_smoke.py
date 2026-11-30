@@ -1193,10 +1193,14 @@ def run_assist_js_browser(page, campaign, version, csp_log=None):
         # across a navigation, which empties the page's own probe.
         # Served once with an inline style attribute, which the parser reports (an
         # evaluation through DevTools would not be reported).
+        # Counts only (blocked URIs could carry credentials): earlier pages are clean.
+        require(not csp_log, f"{len(csp_log)} CSP violation(s) before the recorder self-test")
+
         def inline_style(route):
             response = route.fetch()
             body = response.text().replace("<body", '<body style="outline: 1px solid red"', 1)
-            route.fulfill(response=response, body=body)
+            headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+            route.fulfill(response=response, headers=headers, body=body)
 
         page.route(sheet, inline_style)
         page.reload()
@@ -1209,10 +1213,11 @@ def run_assist_js_browser(page, campaign, version, csp_log=None):
             len(csp_log) == 1
             and csp_log[0].startswith("style-src")
             and page.evaluate("window.__csp") == [],
-            f"The context CSP recorder missed or lost a violation: {csp_log}",
+            "The context CSP recorder missed or lost a violation: "
+            f"{[entry.split(' ', 1)[0] for entry in csp_log]}",
         )
         csp_log.clear()
-        consoles.clear()
+        consoles[:] = [text for text in consoles if "Content Security Policy" not in text]
     require(
         page.locator('script[type="module"][src="/assets/sheet-assist.js"]').count() == 1
         and page.locator("script").count() == 1
@@ -2095,6 +2100,7 @@ def run_account_admin_browser(browser, owner_page, viewport, directory):
     no_overflow(owner_page, "issued credential")
     context = browser.new_context(viewport=viewport)
     context.set_default_timeout(15_000)
+    csp_log = record_csp(context)
     page = context.new_page()
     stage = "enrollment"
     try:
@@ -2157,6 +2163,8 @@ def run_account_admin_browser(browser, owner_page, viewport, directory):
             "GET retrieved a credential",
         )
         no_overflow(owner_page, "Owner directory")
+        # Counts only: blocked URIs could carry credentials (diagnostics redacted).
+        require(not csp_log, f"{len(csp_log)} CSP violation(s) on the enrolled account's pages")
     except AssertionError:
         raise
     except Exception as exception:
@@ -2228,7 +2236,8 @@ def run_auth_scenario(browser, viewport, binary, directory, fixture):
     process, log = start(binary, directory, auth=True)
     context = browser.new_context(viewport=viewport)
     context.set_default_timeout(15_000)
-    # CSP and Trusted Types violations on every page of the scenario (checked after each stage).
+    # CSP and Trusted Types violations on every page of this context (checked after each stage;
+    # the enrolled account's context records its own, the JavaScript-off contexts cannot).
     context.add_init_script(CSP_PROBE)
     csp_log = record_csp(context)
     page = context.new_page()

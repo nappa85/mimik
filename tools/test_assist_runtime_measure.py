@@ -244,10 +244,6 @@ class CacheMeasureTests(unittest.TestCase):
         self.assertFalse(measure.gpu_allowed(monday_noon))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class WaitHealthyTests(unittest.TestCase):
     def server_for(self, process, watchdog=None):
         run = measure.Server.__new__(measure.Server)
@@ -285,3 +281,7 @@ class WaitHealthyTests(unittest.TestCase):
                 run.wait_healthy()
         finally:
             process.wait()
+
+
+if __name__ == "__main__":
+    unittest.main()
