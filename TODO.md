@@ -189,9 +189,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   on manual 255 and a room fan, the junction plateaus at 77–79 °C (max 83), edge 57 °C, gap
   about 21 °C. On automatic fan it reaches 85 °C in 22 s, so long GPU runs need the manual fan
   after every reboot (the queue refuses otherwise); the short live GPU tests (`assist_gpu_live.py
-  --short`, ASSIST-50) accept the automatic fan with a 75 °C stop. Switch the model tooling back from the
-  CPU-only default (`tools/model_registry.py`, `tools/run_tool_loop_benchmark.sh`
-  `DEVICE=cpu`). Diagnostic: `LIMIT=90 DUR=300 target/agent-tools/gpu_diag.sh`.
+  --short`, ASSIST-50) accept the automatic fan with a 75 °C stop. Diagnostic: `LIMIT=90 DUR=300 target/agent-tools/gpu_diag.sh`.
 - 2a module test gaps from the last review (Minor): no browser case for the `requestSubmit`
   constraint failure, the `dropped()` wording, or the queue drop itself after an unreadable 409
   (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422; `sheet_json::integer` indexes fields directly. No JS linter in CI
@@ -216,6 +214,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
 - Harness v3: re-review the pre-registered scoring variants S1–S4/lenient, the selection
   script and the manifest gate, then build them (`docs/evaluation-tooling.md`). H3 live smoke
   (needs inference).
-- GPU S40 screen with the Qwen3.5-9B re-run (`docs/results.md`, 2026-10-30: 9B equals the 35B on
-  correct, 22/40 each). Then the v3 dev arms and the held-out verdict run. Before any thinking arm, verify thinking
+- Harness v3 dev arms and the held-out verdict run (the GPU S40 screen with the Qwen3.5-9B
+  re-run is in `docs/results.md`, 2026-10-30). Before any thinking arm, verify thinking
   support of Gemma 4 E4B, Ministral 3 8B and Llama 3.1 8B against their templates.
