@@ -184,3 +184,46 @@ fn a_subcommand_failure_prints_the_plain_message_not_the_debug_form() {
     assert!(!stderr.contains("Invalid("), "{stderr}");
     assert!(!stderr.contains('"'), "{stderr}");
 }
+
+/// clap itself refuses `--database ""`; an empty `MIMIK_DATABASE` reaches Mimik.
+#[test]
+fn an_empty_database_variable_is_refused_with_or_without_authentication() {
+    for flags in [["--loopback"], ["--no-auth"]] {
+        let dir = tempfile::tempdir().unwrap();
+        private(dir.path());
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mimik"));
+        command
+            .current_dir(dir.path())
+            .env("MIMIK_DATABASE", "")
+            .env_remove("MIMIK_EXTERNAL_URL")
+            .args(flags)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        // Before the fix `--no-auth` served from a temporary database: fail, not hang.
+        let mut child = command.spawn().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if std::time::Instant::now() > deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("{flags:?}: still running with an empty database path");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        let mut stderr = String::new();
+        std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
+        assert_eq!(status.code(), Some(1), "{flags:?} {stderr}");
+        assert!(
+            stderr.starts_with("Error: The database path is empty."),
+            "{flags:?} {stderr}"
+        );
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            0,
+            "{stderr}"
+        );
+    }
+}

@@ -406,7 +406,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let auth = !args.no_auth;
     let mut options = server_options(&args, std::env::var("MIMIK_EXTERNAL_URL").ok())?;
     // Absolute once, so every message names the same file.
-    let path = database_path(args.database.clone(), std::env::var_os("MIMIK_DATABASE"));
+    let path = database_path(args.database.clone(), std::env::var_os("MIMIK_DATABASE"))?;
     let path = std::path::absolute(&path).unwrap_or(path);
     // A database that does not exist yet has no Owner binding: a launch that owner setup
     // refuses leaves neither a new database nor its folder behind. When the check itself fails
@@ -637,14 +637,22 @@ fn validate_serving_args(args: &Args) -> Result<(), Box<dyn std::error::Error>> 
     }
     Ok(())
 }
+/// The database file: `--database`, else `MIMIK_DATABASE`, else `data/mimik.sqlite3`. An empty
+/// path is refused (`SQLite` would open an anonymous temporary database instead of a file).
 fn database_path(
     explicit: Option<std::path::PathBuf>,
     environment: Option<std::ffi::OsString>,
-) -> std::path::PathBuf {
-    explicit
+) -> Result<std::path::PathBuf, &'static str> {
+    let path = explicit
         .or_else(|| environment.map(Into::into))
-        .unwrap_or_else(|| "data/mimik.sqlite3".into())
+        .unwrap_or_else(|| "data/mimik.sqlite3".into());
+    if path.as_os_str().is_empty() {
+        return Err(EMPTY_DATABASE_PATH);
+    }
+    Ok(path)
 }
+
+const EMPTY_DATABASE_PATH: &str = "The database path is empty. Set --database or MIMIK_DATABASE to a file, or unset them for data/mimik.sqlite3 in the working directory.";
 
 fn server_options(
     args: &Args,

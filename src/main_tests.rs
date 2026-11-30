@@ -84,19 +84,33 @@ fn authentication_and_database_defaults_need_no_flags() {
     assert!(normal.command.is_none());
     assert_eq!(
         database_path(None, None),
-        std::path::PathBuf::from("data/mimik.sqlite3")
+        Ok(std::path::PathBuf::from("data/mimik.sqlite3"))
     );
     assert_eq!(
         database_path(None, Some("other.sqlite3".into())),
-        std::path::PathBuf::from("other.sqlite3")
+        Ok(std::path::PathBuf::from("other.sqlite3"))
     );
     assert_eq!(
         database_path(
             Some("explicit.sqlite3".into()),
             Some("other.sqlite3".into())
         ),
-        std::path::PathBuf::from("explicit.sqlite3")
+        Ok(std::path::PathBuf::from("explicit.sqlite3"))
     );
+    // clap refuses an empty --database before Mimik sees it.
+    assert!(Args::try_parse_from(["mimik", "--database", ""]).is_err());
+    assert!(Args::try_parse_from(["mimik", "--database="]).is_err());
+    // An empty path is refused wherever it comes from, and an empty flag is not skipped.
+    for (explicit, environment) in [
+        (Some(""), None),
+        (None, Some("")),
+        (Some(""), Some("other.sqlite3")),
+    ] {
+        assert_eq!(
+            database_path(explicit.map(Into::into), environment.map(Into::into)),
+            Err(EMPTY_DATABASE_PATH)
+        );
+    }
     for flags in [["mimik", "--loopback"], ["mimik", "--no-auth"]] {
         let args = Args::try_parse_from(flags).unwrap();
         assert!(matches!(

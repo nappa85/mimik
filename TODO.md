@@ -178,8 +178,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   - Qwen4 (announced, not released on 2026-10-27): screen it when it is out.
   - Engines (ASSIST-54): re-screen when mistral.rs gains Vulkan or vllm.cpp has stable releases.
 
-- An empty `MIMIK_DATABASE` (or `--database ""`) is not rejected: the refusal names no path,
-  and `--no-auth` serves from SQLite's anonymous temporary database.
 - Start-up order: no regression test that a failing search-index check exits without starting
   the assistant (the assistant now starts last).
 - Sources (SRC-10 review, Minor): no test runs `prepare_review.py`'s output for a childless

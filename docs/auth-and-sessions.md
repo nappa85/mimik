@@ -20,8 +20,9 @@ admission), `migrations/010`, `011`, `013`, `014`.
 ```
 
 - **Database:** `--database PATH`, else `MIMIK_DATABASE`, else `data/mimik.sqlite3`
-  relative to the working directory. The parent directory is created if missing. Use
-  the same setting for every command. `--database` is global (works with subcommands).
+  relative to the working directory. An empty path is refused. The parent directory is
+  created if missing. Use the same setting for every command. `--database` is global
+  (works with subcommands).
 - **Owner binding required.** Authenticated startup refuses to serve until an Owner
   has been bootstrapped, and prints the `bootstrap-owner` command to run, naming the
   database by its absolute path. A database that does not exist yet is refused before
