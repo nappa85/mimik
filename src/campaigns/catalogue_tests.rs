@@ -2119,3 +2119,78 @@ fn cut_text_is_idempotent_at_its_own_length() {
         }
     }
 }
+
+/// A 404 of a catalogue the reader may browse becomes the uniform 403 when the session or
+/// the grant is revoked between validation and the second transaction: the page never
+/// confirms what the catalogue holds to a reader who has lost access.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_revocation_across_the_gap_turns_the_404_pages_into_the_refusal() {
+    let _auth_lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    for path in [
+        "/private-sheets/1/catalogue/spells/nothing",
+        "/private-sheets/1/catalogue/spells?type=potion",
+    ] {
+        for revoke_grant in [false, true] {
+            let world = world().await;
+            // The custodian (account 3) loses its session; the Master grant of account 4
+            // (promoted here) is withdrawn.
+            let reader = if revoke_grant {
+                world
+                    .store
+                    .change_role(world.auth[1].clone(), world.campaign, 4, 1, true)
+                    .await
+                    .unwrap();
+                world.auth[3].clone()
+            } else {
+                world.auth[2].clone()
+            };
+            assert_eq!(
+                get(&world.app, &reader, path).await.0,
+                StatusCode::NOT_FOUND
+            );
+            let (entered, waiting) = tokio::sync::oneshot::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            let entered = std::sync::Mutex::new(Some(entered));
+            let released = std::sync::Mutex::new(released);
+            *super::super::catalogue::AFTER_CATALOGUE_VALIDATION
+                .lock()
+                .unwrap() = Some(Arc::new(move || {
+                entered.lock().unwrap().take().unwrap().send(()).unwrap();
+                released
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+            }));
+            let (app, auth) = (world.app.clone(), reader.clone());
+            let reading = tokio::spawn(async move { get(&app, &auth, path).await });
+            tokio::time::timeout(std::time::Duration::from_secs(5), waiting)
+                .await
+                .unwrap()
+                .unwrap();
+            if revoke_grant {
+                world
+                    .store
+                    .change_role(world.auth[1].clone(), world.campaign, 4, 2, false)
+                    .await
+                    .unwrap();
+            } else {
+                world
+                    .store
+                    .run(|db| {
+                        db.execute("UPDATE accounts SET epoch=2 WHERE id=3", [])?;
+                        Ok(())
+                    })
+                    .await
+                    .unwrap();
+            }
+            release.send(()).unwrap();
+            let (status, html) = reading.await.unwrap();
+            let case = format!("{path}, grant revoked: {revoke_grant}");
+            assert_eq!(status, StatusCode::FORBIDDEN, "{case}: {html}");
+            assert!(html.contains(REFUSED), "{case}: {html}");
+            assert!(!html.contains("No entry"), "{case}: {html}");
+        }
+    }
+}

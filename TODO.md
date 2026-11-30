@@ -206,8 +206,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
 - Catalogues step 5 for the merged steps 1–3: local-data inventory entries, the D12 CI check
   (no non-synthetic catalogue rows in fixtures or packages), the R15 note in
   `docs/campaigns.md`, release-scope update, and a LAN smoke with the synthetic catalogue.
-- Catalogues: router-level test of the 404 paths with a grant or session revoked between the
-  two transactions.
 - `schemas/formula-conformance-v1.json` `note` still names the deleted
   `docs/derived-formulas-plan.md`. The fixture is hash-locked: fix it only in a reviewed
   content revision (new `FIXTURE_SHA256` in `src/definitions/formula/tests.rs` and
