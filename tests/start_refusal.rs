@@ -43,6 +43,62 @@ fn the_refusal_prints_with_real_line_breaks_and_exits_with_status_1() {
 }
 
 #[test]
+fn a_refused_launch_leaves_no_database_or_data_folder_behind() {
+    let (output, dir) = refused_launch(&[]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("Owner setup is required"), "{stderr}");
+    assert!(!dir.path().join("data").exists(), "{stderr}");
+}
+
+#[test]
+fn a_refused_launch_with_an_existing_data_folder_creates_no_database() {
+    let dir = tempfile::tempdir().unwrap();
+    private(dir.path());
+    private(&dir.path().join("data"));
+    let output = Command::new(env!("CARGO_BIN_EXE_mimik"))
+        .current_dir(dir.path())
+        .env_remove("MIMIK_DATABASE")
+        .env_remove("MIMIK_EXTERNAL_URL")
+        .arg("--loopback")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("Owner setup is required"), "{stderr}");
+    let mut left = std::fs::read_dir(dir.path().join("data")).unwrap();
+    assert!(left.next().is_none(), "{stderr}");
+}
+
+#[test]
+fn an_existing_database_without_an_owner_is_refused_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    private(dir.path());
+    // An empty file is an empty SQLite database: the launch opens it, then refuses.
+    let database = dir.path().join("existing.sqlite3");
+    std::fs::write(&database, b"").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mimik"))
+        .current_dir(dir.path())
+        .env_remove("MIMIK_DATABASE")
+        .env_remove("MIMIK_EXTERNAL_URL")
+        .arg("--loopback")
+        .arg("--database")
+        .arg(&database)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.starts_with(&format!(
+            "Error: Owner setup is required for database {}.",
+            database.display()
+        )),
+        "{stderr}"
+    );
+    assert!(database.exists(), "{stderr}");
+}
+
+#[test]
 fn a_refused_launch_never_starts_the_assistant() {
     let dir = tempfile::tempdir().unwrap();
     private(dir.path());
@@ -50,7 +106,13 @@ fn a_refused_launch_never_starts_the_assistant() {
     let models = dir.path().join("models");
     private(&runtime);
     private(&models);
+    // An existing database without an Owner: the store opens, then the launch is refused
+    // before the assistant would start (a missing database is refused earlier still).
+    let database = dir.path().join("existing.sqlite3");
+    std::fs::write(&database, b"").unwrap();
     let (output, _launch) = refused_launch(&[
+        "--database",
+        database.to_str().unwrap(),
         "--assistant",
         "--assistant-runtime",
         runtime.to_str().unwrap(),
@@ -63,6 +125,13 @@ fn a_refused_launch_never_starts_the_assistant() {
     assert!(stderr.contains("Owner setup is required"), "{stderr}");
     assert!(!stdout.contains("Assistant on"), "{stdout}");
     assert!(!stderr.contains("assistant:"), "{stderr}");
+    assert!(
+        stderr.starts_with(&format!(
+            "Error: Owner setup is required for database {}.",
+            database.display()
+        )),
+        "{stderr}"
+    );
 }
 
 #[test]

@@ -24,8 +24,10 @@ admission), `migrations/010`, `011`, `013`, `014`.
   the same setting for every command. `--database` is global (works with subcommands).
 - **Owner binding required.** Authenticated startup refuses to serve until an Owner
   has been bootstrapped, and prints the `bootstrap-owner` command to run, naming the
-  database by its absolute path. The check runs right after the database opens and
-  before the assistant (the model server) starts, so a refused launch starts nothing.
+  database by its absolute path. A database that does not exist yet is refused before
+  anything is created (neither the database nor its folder); an existing one is checked
+  right after it opens and before the assistant (the model server) starts, so a refused
+  launch starts nothing.
   Every error Mimik raises itself (startup or a subcommand) is printed to stderr as
   `Error: <message>` and exits with status 1; command-line argument errors are clap's own
   (exit status 2).

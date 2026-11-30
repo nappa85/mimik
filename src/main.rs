@@ -408,12 +408,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Absolute once, so every message names the same file.
     let path = database_path(args.database.clone(), std::env::var_os("MIMIK_DATABASE"));
     let path = std::path::absolute(&path).unwrap_or(path);
+    // A database that does not exist yet has no Owner binding: a launch that owner setup
+    // refuses leaves neither a new database nor its folder behind. When the check itself fails
+    // (an inaccessible parent), opening the database below reports the reason.
+    let owner_required = auth && args.command.is_none();
+    if owner_required && !path.try_exists().unwrap_or(true) {
+        return Err(owner_setup_required(&path));
+    }
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         create_data_dir(parent)?;
     }
     let store = Store::open(&path)?;
     // A launch that owner setup refuses starts nothing, the model server included.
-    if auth && args.command.is_none() {
+    if owner_required {
         require_owner(&store, &path).await?;
     }
     // Every check that can end the launch comes before the model server starts.
@@ -687,14 +694,20 @@ async fn require_owner(
     {
         Ok(()) => Ok(()),
         Err(mimik::AppError::Invalid(mimik::accounts::OWNER_BINDING_REQUIRED)) => {
-            Err(format!(
-                "Owner setup is required for database {}.\nRun: mimik bootstrap-owner --login owner --display-name Owner --password-file private/owner.password\nUse the same --database or MIMIK_DATABASE setting as this launch. See docs/auth-and-sessions.md for preparing the private password file.",
-                path.display()
-            )
-            .into())
+            Err(owner_setup_required(path))
         }
         Err(error) => Err(error.into()),
     }
+}
+
+/// The refusal of an authenticated launch without an Owner, naming the database by its
+/// absolute path.
+fn owner_setup_required(path: &std::path::Path) -> Box<dyn std::error::Error> {
+    format!(
+        "Owner setup is required for database {}.\nRun: mimik bootstrap-owner --login owner --display-name Owner --password-file private/owner.password\nUse the same --database or MIMIK_DATABASE setting as this launch. See docs/auth-and-sessions.md for preparing the private password file.",
+        path.display()
+    )
+    .into()
 }
 
 async fn serve(
