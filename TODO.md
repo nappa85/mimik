@@ -179,7 +179,10 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   - Engines (ASSIST-54): re-screen when mistral.rs gains Vulkan or vllm.cpp has stable releases.
 
 - Start-up order: no regression test that a failing search-index check exits without starting
-  the assistant (the assistant now starts last).
+  the assistant (the assistant now starts last). Not reachable from the binary: opening the
+  database runs the same query (search derive), so after a successful open only a transient
+  storage error fails it; a test needs a seam in `run()` (2026-11-30). The owner check's order
+  is covered (`tests/start_refusal.rs`).
 - Sources (SRC-10 review, Minor): no test runs `prepare_review.py`'s output for a childless
   `ListGroup` through `Store::import_source`; a shared fixture for both suites would catch the
   two rules drifting apart.
