@@ -714,9 +714,17 @@ class RunnerTests(unittest.TestCase):
         env = self.at_clock((2026, 10, 14, 10, 0))
         env["MIMIK_TEST_MODE"] = None
         env["MIMIK_QUEUE_NOW"] = str(rq.epoch(rq.dt.datetime(2026, 10, 14, 10, 0)))
+
+        # The runner reads the real clock and refuses within its 900 s margin of the window end
+        # (run_tool_loop_benchmark.sh WINDOW_MARGIN), so the expectation uses the same rule.
+        def runner_open(now):
+            return rq.heavy_allowed(now) and rq.window_end(now) - now > 900
+
+        before = runner_open(time.time())
         proc, _ = self.run_runner("qwen3-4b-2507", "smoke", "17", **env)
-        real_open = rq.heavy_allowed(time.time())
-        self.assertEqual(proc.returncode == 10, not real_open, proc.stderr)
+        if runner_open(time.time()) != before:
+            self.skipTest("the real window or its margin changed during the run")
+        self.assertEqual(proc.returncode == 10, not before, proc.stderr)
 
     def test_harness_start_plus_budget_within_the_cutoff(self):
         """Review fix 1: budget and deadline come from the moment of launch."""
