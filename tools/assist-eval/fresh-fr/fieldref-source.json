@@ -1,0 +1,932 @@
+{
+ "schema": 1,
+ "about": "Fresh field-reference cases for the confirmation run (tools/fieldref6-prereg.md). Invented harbour sheet (per-case overrides: fc-04 and fc-28 biscuits so the answer matches no sign flip and no field value; fc-19 cunning so the target differs from the referenced field) and phrases, written 2026-11-30 after the dev cases (fr-*) and their results were known; no model has seen them. Generated into fieldref-cases.json by the Rust builder: FIELDREF_DIR=tools/assist-eval/fresh-fr cargo test --lib render_fieldref_cases -- --ignored.",
+ "sheet": {
+  "fields": [
+   {
+    "id": "hull",
+    "label": "Hull",
+    "type": "integer",
+    "value": 22
+   },
+   {
+    "id": "hull_max",
+    "label": "Maximum hull",
+    "type": "integer",
+    "value": 30
+   },
+   {
+    "id": "nerve",
+    "label": "Nerve",
+    "type": "integer",
+    "value": 4
+   },
+   {
+    "id": "cunning",
+    "label": "Cunning",
+    "type": "integer",
+    "value": 3
+   },
+   {
+    "id": "luck",
+    "label": "Luck",
+    "type": "integer",
+    "value": -2
+   },
+   {
+    "id": "biscuits",
+    "label": "Biscuits",
+    "type": "integer",
+    "value": 12
+   },
+   {
+    "id": "sailors",
+    "label": "Sailors",
+    "type": "integer",
+    "value": 6
+   },
+   {
+    "id": "silver",
+    "label": "Silver",
+    "type": "integer",
+    "value": 120
+   },
+   {
+    "id": "owed",
+    "label": "Owed",
+    "type": "integer",
+    "value": 40
+   },
+   {
+    "id": "fame",
+    "label": "Fame",
+    "type": "integer",
+    "value": 7
+   },
+   {
+    "id": "powder",
+    "label": "Powder kegs",
+    "type": "integer",
+    "value": 25
+   },
+   {
+    "id": "pay",
+    "label": "Weekly pay",
+    "type": "integer",
+    "value": 5
+   },
+   {
+    "id": "weeks",
+    "label": "Weeks at sea",
+    "type": "integer",
+    "value": 8
+   },
+   {
+    "id": "lanterns",
+    "label": "Lanterns",
+    "type": "integer",
+    "value": 9
+   }
+  ]
+ },
+ "prime_case": {
+  "id": "prime",
+  "target": "hull",
+  "phrase": "prime"
+ },
+ "definition": {
+  "contract_version": 1,
+  "game_id": "synthetic-harbour",
+  "edition_id": "first",
+  "definition_id": "fresh-fieldref-sheet",
+  "title": "Synthetic harbour ledger",
+  "sources": [],
+  "fields": [
+   {
+    "id": "hull",
+    "label": "Hull",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "hull_max",
+    "label": "Maximum hull",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "nerve",
+    "label": "Nerve",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "cunning",
+    "label": "Cunning",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "luck",
+    "label": "Luck",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "biscuits",
+    "label": "Biscuits",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "sailors",
+    "label": "Sailors",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "silver",
+    "label": "Silver",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "owed",
+    "label": "Owed",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "fame",
+    "label": "Fame",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "powder",
+    "label": "Powder kegs",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "pay",
+    "label": "Weekly pay",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "weeks",
+    "label": "Weeks at sea",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "lanterns",
+    "label": "Lanterns",
+    "control": "integer",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "rank",
+    "label": "Rank",
+    "control": "enum",
+    "nullable": false,
+    "mapping": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    },
+    "options": [
+     {
+      "id": "mate",
+      "label": "Mate"
+     },
+     {
+      "id": "bosun",
+      "label": "Bosun"
+     }
+    ]
+   }
+  ],
+  "groups": [
+   {
+    "id": "main",
+    "label": "Main",
+    "fields": [
+     "hull",
+     "hull_max",
+     "nerve",
+     "cunning",
+     "luck",
+     "biscuits",
+     "sailors",
+     "silver",
+     "owed",
+     "fame",
+     "powder",
+     "pay",
+     "weeks",
+     "lanterns",
+     "rank"
+    ],
+    "column_hint": "main"
+   }
+  ],
+  "formula_profile": 1,
+  "constraints": [
+   {
+    "id": "c-silver",
+    "expr": "silver + sailors + owed + lanterns + pay > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-powder",
+    "expr": "powder + lanterns + sailors + nerve + weeks > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-biscuits",
+    "expr": "biscuits + sailors + weeks > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-hull",
+    "expr": "hull + nerve + cunning + hull_max > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-owed",
+    "expr": "owed + pay + sailors + cunning > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-fame",
+    "expr": "fame + lanterns + cunning > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-sailors",
+    "expr": "sailors + fame + weeks > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-weeks",
+    "expr": "weeks + lanterns + cunning > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-pay",
+    "expr": "pay + fame + nerve > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-nerve",
+    "expr": "nerve + cunning + luck > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-cunning",
+    "expr": "cunning + nerve + luck > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-hullmax",
+    "expr": "hull_max + lanterns > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   },
+   {
+    "id": "c-lanterns",
+    "expr": "lanterns + sailors > -99",
+    "rule_ids": [
+     "s-1"
+    ],
+    "message": "m",
+    "evidence": {
+     "state": "unresolved",
+     "reason": "Synthetic fixture"
+    }
+   }
+  ]
+ },
+ "data": {
+  "hull": 22,
+  "hull_max": 30,
+  "nerve": 4,
+  "cunning": 3,
+  "luck": -2,
+  "biscuits": 12,
+  "sailors": 6,
+  "silver": 120,
+  "owed": 40,
+  "fame": 7,
+  "powder": 25,
+  "pay": 5,
+  "weeks": 8,
+  "lanterns": 9,
+  "rank": "mate"
+ },
+ "cases": [
+  {
+   "id": "fc-01",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "silver",
+   "phrase": "a harbour fee of 3 for every sailor",
+   "expect": {
+    "values": [
+     102
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-02",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "silver",
+   "phrase": "bought powder at 2 silver per sailor",
+   "expect": {
+    "values": [
+     108
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-03",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "powder",
+   "phrase": "bought 2 kegs for every lantern",
+   "expect": {
+    "values": [
+     43
+    ]
+   },
+   "ref_fields": [
+    "lanterns"
+   ]
+  },
+  {
+   "id": "fc-04",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "biscuits",
+   "phrase": "each sailor ate two biscuits",
+   "expect": {
+    "values": [
+     11
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ],
+   "values": {
+    "biscuits": 23
+   }
+  },
+  {
+   "id": "fc-05",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "biscuits",
+   "phrase": "baked one biscuit per sailor for each week at sea",
+   "expect": {
+    "values": [
+     60
+    ]
+   },
+   "ref_fields": [
+    "sailors",
+    "weeks"
+   ]
+  },
+  {
+   "id": "fc-06",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "hull",
+   "phrase": "the storm took two times my nerve",
+   "expect": {
+    "values": [
+     14
+    ]
+   },
+   "ref_fields": [
+    "nerve"
+   ]
+  },
+  {
+   "id": "fc-07",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "hull",
+   "phrase": "patched up by my cunning",
+   "expect": {
+    "values": [
+     25
+    ]
+   },
+   "ref_fields": [
+    "cunning"
+   ]
+  },
+  {
+   "id": "fc-08",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "hull",
+   "phrase": "repaired back to full",
+   "expect": {
+    "values": [
+     30
+    ]
+   },
+   "ref_fields": [
+    "hull_max"
+   ]
+  },
+  {
+   "id": "fc-09",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "silver",
+   "phrase": "paid off half of what I owe",
+   "expect": {
+    "values": [
+     100
+    ]
+   },
+   "ref_fields": [
+    "owed"
+   ]
+  },
+  {
+   "id": "fc-10",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "owed",
+   "phrase": "borrowed a week's pay for each sailor",
+   "expect": {
+    "values": [
+     70
+    ]
+   },
+   "ref_fields": [
+    "pay",
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-11",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "silver",
+   "phrase": "sold the lanterns at 6 each",
+   "expect": {
+    "values": [
+     174
+    ]
+   },
+   "ref_fields": [
+    "lanterns"
+   ]
+  },
+  {
+   "id": "fc-12",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "fame",
+   "phrase": "one more for every lantern we lit",
+   "expect": {
+    "values": [
+     16
+    ]
+   },
+   "ref_fields": [
+    "lanterns"
+   ]
+  },
+  {
+   "id": "fc-13",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "fame",
+   "phrase": "lose as much as my cunning",
+   "expect": {
+    "values": [
+     4
+    ]
+   },
+   "ref_fields": [
+    "cunning"
+   ]
+  },
+  {
+   "id": "fc-14",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "powder",
+   "phrase": "fired one keg per sailor",
+   "expect": {
+    "values": [
+     19
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-15",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "powder",
+   "phrase": "spent as many kegs as my nerve",
+   "expect": {
+    "values": [
+     21
+    ]
+   },
+   "ref_fields": [
+    "nerve"
+   ]
+  },
+  {
+   "id": "fc-16",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "sailors",
+   "phrase": "hired as many hands as my fame",
+   "expect": {
+    "values": [
+     13
+    ]
+   },
+   "ref_fields": [
+    "fame"
+   ]
+  },
+  {
+   "id": "fc-17",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "sailors",
+   "phrase": "lost one sailor for every two weeks at sea",
+   "expect": {
+    "values": [
+     2
+    ]
+   },
+   "ref_fields": [
+    "weeks"
+   ]
+  },
+  {
+   "id": "fc-18",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "weeks",
+   "phrase": "delayed one week per lantern",
+   "expect": {
+    "values": [
+     17
+    ]
+   },
+   "ref_fields": [
+    "lanterns"
+   ]
+  },
+  {
+   "id": "fc-19",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "weeks",
+   "phrase": "now equal to my cunning",
+   "expect": {
+    "values": [
+     11
+    ]
+   },
+   "ref_fields": [
+    "cunning"
+   ],
+   "values": {
+    "cunning": 11
+   }
+  },
+  {
+   "id": "fc-20",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "pay",
+   "phrase": "raised by my fame",
+   "expect": {
+    "values": [
+     12
+    ]
+   },
+   "ref_fields": [
+    "fame"
+   ]
+  },
+  {
+   "id": "fc-21",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "pay",
+   "phrase": "now equal to my nerve",
+   "expect": {
+    "values": [
+     4
+    ]
+   },
+   "ref_fields": [
+    "nerve"
+   ]
+  },
+  {
+   "id": "fc-22",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "nerve",
+   "phrase": "steadied by my cunning",
+   "expect": {
+    "values": [
+     7
+    ]
+   },
+   "ref_fields": [
+    "cunning"
+   ]
+  },
+  {
+   "id": "fc-23",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "cunning",
+   "phrase": "dulled by my nerve",
+   "expect": {
+    "values": [
+     -1
+    ]
+   },
+   "ref_fields": [
+    "nerve"
+   ]
+  },
+  {
+   "id": "fc-24",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "hull_max",
+   "phrase": "reinforced by two times my lanterns",
+   "expect": {
+    "values": [
+     48
+    ]
+   },
+   "ref_fields": [
+    "lanterns"
+   ]
+  },
+  {
+   "id": "fc-25",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "lanterns",
+   "phrase": "bought one lantern for every three sailors",
+   "expect": {
+    "values": [
+     11
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-26",
+   "class": "field_ref",
+   "lang": "en",
+   "target": "silver",
+   "phrase": "paid each sailor three weeks' pay",
+   "expect": {
+    "values": [
+     30
+    ]
+   },
+   "ref_fields": [
+    "sailors",
+    "pay"
+   ]
+  },
+  {
+   "id": "fc-27",
+   "class": "field_ref",
+   "lang": "it",
+   "target": "silver",
+   "phrase": "pagato due volte la paga a ogni marinaio",
+   "expect": {
+    "values": [
+     60
+    ]
+   },
+   "ref_fields": [
+    "pay",
+    "sailors"
+   ]
+  },
+  {
+   "id": "fc-28",
+   "class": "field_ref",
+   "lang": "it",
+   "target": "biscuits",
+   "phrase": "ogni marinaio ha mangiato un biscotto",
+   "expect": {
+    "values": [
+     10
+    ]
+   },
+   "ref_fields": [
+    "sailors"
+   ],
+   "values": {
+    "biscuits": 16
+   }
+  },
+  {
+   "id": "fc-29",
+   "class": "field_ref",
+   "lang": "it",
+   "target": "owed",
+   "phrase": "ho restituito tre volte la mia astuzia",
+   "expect": {
+    "values": [
+     31
+    ]
+   },
+   "ref_fields": [
+    "cunning"
+   ]
+  },
+  {
+   "id": "fc-30",
+   "class": "field_ref",
+   "lang": "it",
+   "target": "powder",
+   "phrase": "comprati tanti barili quante le settimane in mare",
+   "expect": {
+    "values": [
+     33
+    ]
+   },
+   "ref_fields": [
+    "weeks"
+   ]
+  }
+ ]
+}

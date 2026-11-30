@@ -226,15 +226,18 @@ CONTRACTS = (
     "v2-novals",
     "v2-ids",
     "v2-ids-53",
+    "v2-ids-53x",
 )
 # Field-reference experiment 2 (tools/fieldref2-prereg.md, prototype tier, not the Rust
 # builder's output): v2-refex adds two reference examples to the shipped instructions;
 # v2-novals also drops the context items' "value" key; v2-ids also names context items by
 # their id instead of an alias. All three are v2 on the wire (same reply schema).
-FIELDREF2_CONTRACTS = ("v2-refex", "v2-novals", "v2-ids", "v2-ids-53")
+FIELDREF2_CONTRACTS = ("v2-refex", "v2-novals", "v2-ids", "v2-ids-53", "v2-ids-53x")
 # Experiment 5 (tools/fieldref5-prereg.md): v2-ids-53 is v2-ids with the ASSIST-53 literal
 # sentence of the shipped instructions instead of the digits-only one.
-IDS_CONTRACTS = ("v2-ids", "v2-ids-53")
+# Exploratory arm D53x (2026-11-30, owner request 2026-11-05): D53 plus two examples, one of
+# "per each" and one of paying versus buying, on the lighthouse sheet of the other examples.
+IDS_CONTRACTS = ("v2-ids", "v2-ids-53", "v2-ids-53x")
 V2_CONTRACTS = (
     "v2",
     "v2-base",
@@ -367,6 +370,8 @@ def contract_prefix(contract, variant=None):
         return ids_prefix()
     if contract == "v2-ids-53":
         return ids53_prefix()
+    if contract == "v2-ids-53x":
+        return ids53x_prefix()
     if contract == "v2-base":
         return base_prefix()
     if contract == "v2-ex":
@@ -503,6 +508,26 @@ def ids53_prefix():
     return ids53_instructions() + _short_tail(SHORT_REF_IDS)
 
 
+PER_EACH_LINES = (
+    'note "bought two candles for every keeper", with the field Keepers (id keepers) -> '
+    '{"kind": "options", "options": [{"expr": {"op": "add", "l": {"ref": "t"}, "r": {"op": '
+    '"mul", "l": {"lit": 2}, "r": {"ref": "keepers"}}}, "explanation": "bought: 2 candles '
+    'per keeper added"}]}\n'
+    'note "paid 3 coins to each keeper", with the field Keepers (id keepers) -> '
+    '{"kind": "options", "options": [{"expr": {"op": "sub", "l": {"ref": "t"}, "r": {"op": '
+    '"mul", "l": {"lit": 3}, "r": {"ref": "keepers"}}}, "explanation": "paid: 3 coins per '
+    'keeper taken away"}]}\n'
+)
+
+
+@functools.cache
+def ids53x_prefix():
+    text = ids53_instructions()
+    if text.count(REFEX_ANCHOR) != 1:
+        raise ValueError("the shipped instructions changed: no single anchor for D53x")
+    return text.replace(REFEX_ANCHOR, PER_EACH_LINES + REFEX_ANCHOR) + _short_tail(SHORT_REF_IDS)
+
+
 def _rendered_envelope(user):
     return json.loads(user.split("\n")[1])
 
@@ -531,7 +556,7 @@ def transform_fieldref2(request, contract):
         schema = json.loads(json.dumps(load_v2()[1]))
         # The measured arm D listed every context id; the shipped format (ASSIST-56, D53) lists
         # the integer items only, since an enum item cannot be referenced.
-        named = integer_ids if contract == "v2-ids-53" else list(ids)
+        named = integer_ids if contract in ("v2-ids-53", "v2-ids-53x") else list(ids)
         schema["$defs"]["ref"]["properties"]["ref"] = {"enum": ["t", *named]}
         request["schema"] = schema
     return request
@@ -718,7 +743,9 @@ LITERAL_RULES = ("assist53", "digits")
 # The contracts whose prefix carries the ASSIST-53 literal sentence validate under it by
 # default; every other contract (v1 and the experiment arms) keeps the digits-only rule its
 # ledgers were run under. ``literal_rule`` overrides either way (the offline re-score).
-ASSIST53_CONTRACTS = frozenset({"v2", "v2-short", "v2-compact", "v2-full", "v2-ids-53"})
+ASSIST53_CONTRACTS = frozenset(
+    {"v2", "v2-short", "v2-compact", "v2-full", "v2-ids-53", "v2-ids-53x"}
+)
 
 
 def literal_rule(request):
@@ -1580,9 +1607,9 @@ def dropped_but_right(request, validated, accepted, wanted):
     return right, right_ref
 
 
-def _revalidate(rows, header, literal_rule):
+def _revalidate(rows, header, literal_rule, cases_path=CASES_PATH_FIELDREF):
     """The rows' replies validated again under ``literal_rule`` (offline: no model run)."""
-    data = load_cases(CASES_PATH_FIELDREF)
+    data = load_cases(cases_path)
     cases = {c["id"]: c for c in data["cases"]}
     validator = None
     out = []
@@ -1598,7 +1625,7 @@ def _revalidate(rows, header, literal_rule):
     return out
 
 
-def fieldref_summary(path, literal_rule=None):
+def fieldref_summary(path, literal_rule=None, cases_path=CASES_PATH_FIELDREF):
     """Field-reference experiment metrics over a ledger's pass-1 rows. correct_ref: a shown
     option has an accepted value and its expression uses an alias of one of the case's
     ``ref_fields`` (resolved through the rendered context). Any other shown outcome without
@@ -1606,10 +1633,13 @@ def fieldref_summary(path, literal_rule=None):
     without a ref_fields alias) included. abstained: no option shown. ``status`` is INVALID
     unless every case of the cases file completed exactly once."""
     lines = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    recorded = lines[0].get("cases_sha256")
+    if recorded is not None and recorded != file_sha256(cases_path):
+        raise ValueError(f"the ledger was run on another cases file than {cases_path}")
     rows = [r for r in lines[1:] if r["event"] == "case" and r["pass"] == 1]
     if literal_rule is not None:
-        rows = _revalidate(rows, lines[0], literal_rule)
-    cases = {c["id"]: c for c in load_cases(CASES_PATH_FIELDREF)["cases"]}
+        rows = _revalidate(rows, lines[0], literal_rule, cases_path)
+    cases = {c["id"]: c for c in load_cases(cases_path)["cases"]}
     out = {
         "cases": len(cases),
         "completed": 0,
@@ -1863,6 +1893,9 @@ def main(argv=None):
     fieldref = sub.add_parser("fieldref-summary")
     fieldref.add_argument("ledger", type=Path)
     fieldref.add_argument(
+        "--cases", type=Path, default=CASES_PATH_FIELDREF, help="the field-reference cases file"
+    )
+    fieldref.add_argument(
         "--literal-rule",
         choices=LITERAL_RULES,
         help="validate the stored replies again under this rule (offline re-score); "
@@ -1892,7 +1925,7 @@ def main(argv=None):
     elif args.command == "summarize":
         print(json.dumps([summarize_ledger(p) for p in args.ledgers], indent=2))
     elif args.command == "fieldref-summary":
-        summary = fieldref_summary(args.ledger, args.literal_rule)
+        summary = fieldref_summary(args.ledger, args.literal_rule, args.cases)
         print(json.dumps(summary, indent=2))
         if summary["status"] != "valid":
             print("INVALID: not all cases completed exactly once", file=sys.stderr)

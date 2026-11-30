@@ -482,6 +482,54 @@ class LiteralProvenanceAssist53(unittest.TestCase):
         self.assertEqual(as_run["by_case"]["fr-08"], "abstained")
         self.assertEqual(rescored["by_case"]["fr-08"], "correct_ref")
 
+    def test_d53x_is_d53_plus_the_two_examples(self):
+        d53, d53x = ae.contract_prefix("v2-ids-53"), ae.contract_prefix("v2-ids-53x")
+        self.assertEqual(d53x.replace(ae.PER_EACH_LINES, "", 1), d53)
+        self.assertLess(d53x.index(ae.PER_EACH_LINES), d53x.index(ae.REFEX_ANCHOR))
+        for line in ae.PER_EACH_LINES.splitlines():
+            reply_json = json.loads(line.split(" -> ", 1)[1])
+            self.assertEqual(reply_json["kind"], "options")
+        self.assertIn("v2-ids-53x", ae.IDS_CONTRACTS)
+        self.assertEqual(ae.literal_rule({"contract": "v2-ids-53x"}), "assist53")
+
+    def test_fieldref_summary_scores_against_the_given_cases_file(self):
+        path = Path(__file__).with_name("assist-eval") / "fresh-fr" / "fieldref-cases.json"
+        data = ae.load_cases(path)
+        self.assertEqual(len(data["cases"]), 30)
+        case = next(c for c in data["cases"] if c["id"] == "fc-14")
+        env = json.loads(case["rendered"]["user"].split("\n")[1])
+        for c in data["cases"]:
+            ids = {i["id"] for i in json.loads(c["rendered"]["user"].split("\n")[1])["context"]}
+            self.assertTrue(set(c["ref_fields"]) <= ids, c["id"])
+        sailors = next(i["alias"] for i in env["context"] if i["id"] == "sailors")
+        content = reply(op("sub", ref("t"), ref(sailors)))
+        req = ae.build_request(case, data["sheet"], contract="v2")
+        validated = ae.validate_reply(content, req)
+        self.assertEqual(ae.shown_values(validated), [19])
+        row = {
+            "event": "case",
+            "case": "fc-14",
+            "pass": 1,
+            "status": "completed",
+            "content": content,
+            "shown": [19],
+            "validated": validated,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = Path(tmp) / "l.jsonl"
+            ledger.write_text(json.dumps({"event": "header", "contract": "v2"}) + "\n")
+            ledger.write_text(ledger.read_text() + json.dumps(row) + "\n")
+            summary = ae.fieldref_summary(ledger, cases_path=path)
+            with self.assertRaises(KeyError):
+                ae.fieldref_summary(ledger)
+            header = {"event": "header", "contract": "v2", "cases_sha256": ae.file_sha256(path)}
+            ledger.write_text(json.dumps(header) + "\n" + json.dumps(row) + "\n")
+            self.assertEqual(ae.fieldref_summary(ledger, cases_path=path), summary)
+            with self.assertRaises(ValueError):
+                ae.fieldref_summary(ledger)
+        self.assertEqual(summary["by_case"]["fc-14"], "correct_ref")
+        self.assertEqual(summary["cases"], 30)
+
 
 class ContractV2(unittest.TestCase):
     """Schema v2 (step 2c-1): the same files as the Rust copy, refs by alias."""

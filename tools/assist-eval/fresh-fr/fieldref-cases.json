@@ -1,0 +1,961 @@
+{
+  "schema": 1,
+  "about": "Fresh field-reference cases for the confirmation run (tools/fieldref6-prereg.md). Invented harbour sheet (per-case overrides: fc-04 and fc-28 biscuits so the answer matches no sign flip and no field value; fc-19 cunning so the target differs from the referenced field) and phrases, written 2026-11-30 after the dev cases (fr-*) and their results were known; no model has seen them. Generated into fieldref-cases.json by the Rust builder: FIELDREF_DIR=tools/assist-eval/fresh-fr cargo test --lib render_fieldref_cases -- --ignored.",
+  "sheet": {
+    "fields": [
+      {
+        "id": "hull",
+        "label": "Hull",
+        "type": "integer",
+        "value": 22
+      },
+      {
+        "id": "hull_max",
+        "label": "Maximum hull",
+        "type": "integer",
+        "value": 30
+      },
+      {
+        "id": "nerve",
+        "label": "Nerve",
+        "type": "integer",
+        "value": 4
+      },
+      {
+        "id": "cunning",
+        "label": "Cunning",
+        "type": "integer",
+        "value": 3
+      },
+      {
+        "id": "luck",
+        "label": "Luck",
+        "type": "integer",
+        "value": -2
+      },
+      {
+        "id": "biscuits",
+        "label": "Biscuits",
+        "type": "integer",
+        "value": 12
+      },
+      {
+        "id": "sailors",
+        "label": "Sailors",
+        "type": "integer",
+        "value": 6
+      },
+      {
+        "id": "silver",
+        "label": "Silver",
+        "type": "integer",
+        "value": 120
+      },
+      {
+        "id": "owed",
+        "label": "Owed",
+        "type": "integer",
+        "value": 40
+      },
+      {
+        "id": "fame",
+        "label": "Fame",
+        "type": "integer",
+        "value": 7
+      },
+      {
+        "id": "powder",
+        "label": "Powder kegs",
+        "type": "integer",
+        "value": 25
+      },
+      {
+        "id": "pay",
+        "label": "Weekly pay",
+        "type": "integer",
+        "value": 5
+      },
+      {
+        "id": "weeks",
+        "label": "Weeks at sea",
+        "type": "integer",
+        "value": 8
+      },
+      {
+        "id": "lanterns",
+        "label": "Lanterns",
+        "type": "integer",
+        "value": 9
+      }
+    ]
+  },
+  "prime_case": {
+    "id": "prime",
+    "target": "hull",
+    "phrase": "prime"
+  },
+  "cases": [
+    {
+      "id": "fc-01",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "silver",
+      "phrase": "a harbour fee of 3 for every sailor",
+      "expect": {
+        "values": [
+          102
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"a harbour fee of 3 for every sailor\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-02",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "silver",
+      "phrase": "bought powder at 2 silver per sailor",
+      "expect": {
+        "values": [
+          108
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"bought powder at 2 silver per sailor\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-03",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "powder",
+      "phrase": "bought 2 kegs for every lantern",
+      "expect": {
+        "values": [
+          43
+        ]
+      },
+      "ref_fields": [
+        "lanterns"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"bought 2 kegs for every lantern\",\"target\":{\"alias\":\"t\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"value\":25},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 6,
+          "f3": 8,
+          "f4": 9,
+          "t": 25
+        },
+        "excluded": [],
+        "target_value": 25
+      }
+    },
+    {
+      "id": "fc-04",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "biscuits",
+      "phrase": "each sailor ate two biscuits",
+      "expect": {
+        "values": [
+          11
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "values": {
+        "biscuits": 23
+      },
+      "rendered": {
+        "user": "<data>\n{\"note\":\"each sailor ate two biscuits\",\"target\":{\"alias\":\"t\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"value\":23},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 8,
+          "t": 23
+        },
+        "excluded": [],
+        "target_value": 23
+      }
+    },
+    {
+      "id": "fc-05",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "biscuits",
+      "phrase": "baked one biscuit per sailor for each week at sea",
+      "expect": {
+        "values": [
+          60
+        ]
+      },
+      "ref_fields": [
+        "sailors",
+        "weeks"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"baked one biscuit per sailor for each week at sea\",\"target\":{\"alias\":\"t\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"value\":12},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 8,
+          "t": 12
+        },
+        "excluded": [],
+        "target_value": 12
+      }
+    },
+    {
+      "id": "fc-06",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "hull",
+      "phrase": "the storm took two times my nerve",
+      "expect": {
+        "values": [
+          14
+        ]
+      },
+      "ref_fields": [
+        "nerve"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"the storm took two times my nerve\",\"target\":{\"alias\":\"t\",\"id\":\"hull\",\"label\":\"Hull\",\"value\":22},\"context\":[{\"alias\":\"f1\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f2\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3}]}\n</data>",
+        "supplied": {
+          "f1": 30,
+          "f2": 4,
+          "f3": 3,
+          "t": 22
+        },
+        "excluded": [],
+        "target_value": 22
+      }
+    },
+    {
+      "id": "fc-07",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "hull",
+      "phrase": "patched up by my cunning",
+      "expect": {
+        "values": [
+          25
+        ]
+      },
+      "ref_fields": [
+        "cunning"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"patched up by my cunning\",\"target\":{\"alias\":\"t\",\"id\":\"hull\",\"label\":\"Hull\",\"value\":22},\"context\":[{\"alias\":\"f1\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f2\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3}]}\n</data>",
+        "supplied": {
+          "f1": 30,
+          "f2": 4,
+          "f3": 3,
+          "t": 22
+        },
+        "excluded": [],
+        "target_value": 22
+      }
+    },
+    {
+      "id": "fc-08",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "hull",
+      "phrase": "repaired back to full",
+      "expect": {
+        "values": [
+          30
+        ]
+      },
+      "ref_fields": [
+        "hull_max"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"repaired back to full\",\"target\":{\"alias\":\"t\",\"id\":\"hull\",\"label\":\"Hull\",\"value\":22},\"context\":[{\"alias\":\"f1\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f2\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3}]}\n</data>",
+        "supplied": {
+          "f1": 30,
+          "f2": 4,
+          "f3": 3,
+          "t": 22
+        },
+        "excluded": [],
+        "target_value": 22
+      }
+    },
+    {
+      "id": "fc-09",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "silver",
+      "phrase": "paid off half of what I owe",
+      "expect": {
+        "values": [
+          100
+        ]
+      },
+      "ref_fields": [
+        "owed"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"paid off half of what I owe\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-10",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "owed",
+      "phrase": "borrowed a week's pay for each sailor",
+      "expect": {
+        "values": [
+          70
+        ]
+      },
+      "ref_fields": [
+        "pay",
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"borrowed a week's pay for each sailor\",\"target\":{\"alias\":\"t\",\"id\":\"owed\",\"label\":\"Owed\",\"value\":40},\"context\":[{\"alias\":\"f1\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f4\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f5\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 3,
+          "f2": 6,
+          "f3": 120,
+          "f4": 5,
+          "f5": 9,
+          "t": 40
+        },
+        "excluded": [],
+        "target_value": 40
+      }
+    },
+    {
+      "id": "fc-11",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "silver",
+      "phrase": "sold the lanterns at 6 each",
+      "expect": {
+        "values": [
+          174
+        ]
+      },
+      "ref_fields": [
+        "lanterns"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"sold the lanterns at 6 each\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-12",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "fame",
+      "phrase": "one more for every lantern we lit",
+      "expect": {
+        "values": [
+          16
+        ]
+      },
+      "ref_fields": [
+        "lanterns"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"one more for every lantern we lit\",\"target\":{\"alias\":\"t\",\"id\":\"fame\",\"label\":\"Fame\",\"value\":7},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f4\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f5\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f6\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 3,
+          "f3": 6,
+          "f4": 5,
+          "f5": 8,
+          "f6": 9,
+          "t": 7
+        },
+        "excluded": [],
+        "target_value": 7
+      }
+    },
+    {
+      "id": "fc-13",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "fame",
+      "phrase": "lose as much as my cunning",
+      "expect": {
+        "values": [
+          4
+        ]
+      },
+      "ref_fields": [
+        "cunning"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"lose as much as my cunning\",\"target\":{\"alias\":\"t\",\"id\":\"fame\",\"label\":\"Fame\",\"value\":7},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f4\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f5\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f6\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 3,
+          "f3": 6,
+          "f4": 5,
+          "f5": 8,
+          "f6": 9,
+          "t": 7
+        },
+        "excluded": [],
+        "target_value": 7
+      }
+    },
+    {
+      "id": "fc-14",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "powder",
+      "phrase": "fired one keg per sailor",
+      "expect": {
+        "values": [
+          19
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"fired one keg per sailor\",\"target\":{\"alias\":\"t\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"value\":25},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 6,
+          "f3": 8,
+          "f4": 9,
+          "t": 25
+        },
+        "excluded": [],
+        "target_value": 25
+      }
+    },
+    {
+      "id": "fc-15",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "powder",
+      "phrase": "spent as many kegs as my nerve",
+      "expect": {
+        "values": [
+          21
+        ]
+      },
+      "ref_fields": [
+        "nerve"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"spent as many kegs as my nerve\",\"target\":{\"alias\":\"t\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"value\":25},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 6,
+          "f3": 8,
+          "f4": 9,
+          "t": 25
+        },
+        "excluded": [],
+        "target_value": 25
+      }
+    },
+    {
+      "id": "fc-16",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "sailors",
+      "phrase": "hired as many hands as my fame",
+      "expect": {
+        "values": [
+          13
+        ]
+      },
+      "ref_fields": [
+        "fame"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"hired as many hands as my fame\",\"target\":{\"alias\":\"t\",\"id\":\"sailors\",\"label\":\"Sailors\",\"value\":6},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"type\":\"integer\",\"value\":12},{\"alias\":\"f4\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f5\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f6\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f7\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f8\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f9\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f10\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f10": 9,
+          "f2": 3,
+          "f3": 12,
+          "f4": 120,
+          "f5": 40,
+          "f6": 7,
+          "f7": 25,
+          "f8": 5,
+          "f9": 8,
+          "t": 6
+        },
+        "excluded": [],
+        "target_value": 6
+      }
+    },
+    {
+      "id": "fc-17",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "sailors",
+      "phrase": "lost one sailor for every two weeks at sea",
+      "expect": {
+        "values": [
+          2
+        ]
+      },
+      "ref_fields": [
+        "weeks"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"lost one sailor for every two weeks at sea\",\"target\":{\"alias\":\"t\",\"id\":\"sailors\",\"label\":\"Sailors\",\"value\":6},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"type\":\"integer\",\"value\":12},{\"alias\":\"f4\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f5\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f6\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f7\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f8\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f9\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f10\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f10": 9,
+          "f2": 3,
+          "f3": 12,
+          "f4": 120,
+          "f5": 40,
+          "f6": 7,
+          "f7": 25,
+          "f8": 5,
+          "f9": 8,
+          "t": 6
+        },
+        "excluded": [],
+        "target_value": 6
+      }
+    },
+    {
+      "id": "fc-18",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "weeks",
+      "phrase": "delayed one week per lantern",
+      "expect": {
+        "values": [
+          17
+        ]
+      },
+      "ref_fields": [
+        "lanterns"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"delayed one week per lantern\",\"target\":{\"alias\":\"t\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"value\":8},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"type\":\"integer\",\"value\":12},{\"alias\":\"f4\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f5\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f6\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f7\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 3,
+          "f3": 12,
+          "f4": 6,
+          "f5": 7,
+          "f6": 25,
+          "f7": 9,
+          "t": 8
+        },
+        "excluded": [],
+        "target_value": 8
+      }
+    },
+    {
+      "id": "fc-19",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "weeks",
+      "phrase": "now equal to my cunning",
+      "expect": {
+        "values": [
+          11
+        ]
+      },
+      "ref_fields": [
+        "cunning"
+      ],
+      "values": {
+        "cunning": 11
+      },
+      "rendered": {
+        "user": "<data>\n{\"note\":\"now equal to my cunning\",\"target\":{\"alias\":\"t\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"value\":8},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":11},{\"alias\":\"f3\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"type\":\"integer\",\"value\":12},{\"alias\":\"f4\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f5\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f6\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f7\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 11,
+          "f3": 12,
+          "f4": 6,
+          "f5": 7,
+          "f6": 25,
+          "f7": 9,
+          "t": 8
+        },
+        "excluded": [],
+        "target_value": 8
+      }
+    },
+    {
+      "id": "fc-20",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "pay",
+      "phrase": "raised by my fame",
+      "expect": {
+        "values": [
+          12
+        ]
+      },
+      "ref_fields": [
+        "fame"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"raised by my fame\",\"target\":{\"alias\":\"t\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"value\":5},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f4\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f5\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f6\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f7\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 3,
+          "f3": 6,
+          "f4": 120,
+          "f5": 40,
+          "f6": 7,
+          "f7": 9,
+          "t": 5
+        },
+        "excluded": [],
+        "target_value": 5
+      }
+    },
+    {
+      "id": "fc-21",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "pay",
+      "phrase": "now equal to my nerve",
+      "expect": {
+        "values": [
+          4
+        ]
+      },
+      "ref_fields": [
+        "nerve"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"now equal to my nerve\",\"target\":{\"alias\":\"t\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"value\":5},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f3\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f4\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f5\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f6\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f7\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 3,
+          "f3": 6,
+          "f4": 120,
+          "f5": 40,
+          "f6": 7,
+          "f7": 9,
+          "t": 5
+        },
+        "excluded": [],
+        "target_value": 5
+      }
+    },
+    {
+      "id": "fc-22",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "nerve",
+      "phrase": "steadied by my cunning",
+      "expect": {
+        "values": [
+          7
+        ]
+      },
+      "ref_fields": [
+        "cunning"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"steadied by my cunning\",\"target\":{\"alias\":\"t\",\"id\":\"nerve\",\"label\":\"Nerve\",\"value\":4},\"context\":[{\"alias\":\"f1\",\"id\":\"hull\",\"label\":\"Hull\",\"type\":\"integer\",\"value\":22},{\"alias\":\"f2\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f4\",\"id\":\"luck\",\"label\":\"Luck\",\"type\":\"integer\",\"value\":-2},{\"alias\":\"f5\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f6\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f7\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f8\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f9\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f10\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 22,
+          "f10": 9,
+          "f2": 30,
+          "f3": 3,
+          "f4": -2,
+          "f5": 6,
+          "f6": 7,
+          "f7": 25,
+          "f8": 5,
+          "f9": 8,
+          "t": 4
+        },
+        "excluded": [],
+        "target_value": 4
+      }
+    },
+    {
+      "id": "fc-23",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "cunning",
+      "phrase": "dulled by my nerve",
+      "expect": {
+        "values": [
+          -1
+        ]
+      },
+      "ref_fields": [
+        "nerve"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"dulled by my nerve\",\"target\":{\"alias\":\"t\",\"id\":\"cunning\",\"label\":\"Cunning\",\"value\":3},\"context\":[{\"alias\":\"f1\",\"id\":\"hull\",\"label\":\"Hull\",\"type\":\"integer\",\"value\":22},{\"alias\":\"f2\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f3\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f4\",\"id\":\"luck\",\"label\":\"Luck\",\"type\":\"integer\",\"value\":-2},{\"alias\":\"f5\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f6\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f7\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f8\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f9\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f10\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 22,
+          "f10": 9,
+          "f2": 30,
+          "f3": 4,
+          "f4": -2,
+          "f5": 6,
+          "f6": 40,
+          "f7": 7,
+          "f8": 5,
+          "f9": 8,
+          "t": 3
+        },
+        "excluded": [],
+        "target_value": 3
+      }
+    },
+    {
+      "id": "fc-24",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "hull_max",
+      "phrase": "reinforced by two times my lanterns",
+      "expect": {
+        "values": [
+          48
+        ]
+      },
+      "ref_fields": [
+        "lanterns"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"reinforced by two times my lanterns\",\"target\":{\"alias\":\"t\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"value\":30},\"context\":[{\"alias\":\"f1\",\"id\":\"hull\",\"label\":\"Hull\",\"type\":\"integer\",\"value\":22},{\"alias\":\"f2\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 22,
+          "f2": 4,
+          "f3": 3,
+          "f4": 9,
+          "t": 30
+        },
+        "excluded": [],
+        "target_value": 30
+      }
+    },
+    {
+      "id": "fc-25",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "lanterns",
+      "phrase": "bought one lantern for every three sailors",
+      "expect": {
+        "values": [
+          11
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"bought one lantern for every three sailors\",\"target\":{\"alias\":\"t\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"value\":9},\"context\":[{\"alias\":\"f1\",\"id\":\"hull_max\",\"label\":\"Maximum hull\",\"type\":\"integer\",\"value\":30},{\"alias\":\"f2\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f3\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f4\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f5\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f6\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f7\",\"id\":\"fame\",\"label\":\"Fame\",\"type\":\"integer\",\"value\":7},{\"alias\":\"f8\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"type\":\"integer\",\"value\":25},{\"alias\":\"f9\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f10\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8}]}\n</data>",
+        "supplied": {
+          "f1": 30,
+          "f10": 8,
+          "f2": 4,
+          "f3": 3,
+          "f4": 6,
+          "f5": 120,
+          "f6": 40,
+          "f7": 7,
+          "f8": 25,
+          "f9": 5,
+          "t": 9
+        },
+        "excluded": [],
+        "target_value": 9
+      }
+    },
+    {
+      "id": "fc-26",
+      "class": "field_ref",
+      "lang": "en",
+      "target": "silver",
+      "phrase": "paid each sailor three weeks' pay",
+      "expect": {
+        "values": [
+          30
+        ]
+      },
+      "ref_fields": [
+        "sailors",
+        "pay"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"paid each sailor three weeks' pay\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-27",
+      "class": "field_ref",
+      "lang": "it",
+      "target": "silver",
+      "phrase": "pagato due volte la paga a ogni marinaio",
+      "expect": {
+        "values": [
+          60
+        ]
+      },
+      "ref_fields": [
+        "pay",
+        "sailors"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"pagato due volte la paga a ogni marinaio\",\"target\":{\"alias\":\"t\",\"id\":\"silver\",\"label\":\"Silver\",\"value\":120},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"owed\",\"label\":\"Owed\",\"type\":\"integer\",\"value\":40},{\"alias\":\"f3\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 40,
+          "f3": 5,
+          "f4": 9,
+          "t": 120
+        },
+        "excluded": [],
+        "target_value": 120
+      }
+    },
+    {
+      "id": "fc-28",
+      "class": "field_ref",
+      "lang": "it",
+      "target": "biscuits",
+      "phrase": "ogni marinaio ha mangiato un biscotto",
+      "expect": {
+        "values": [
+          10
+        ]
+      },
+      "ref_fields": [
+        "sailors"
+      ],
+      "values": {
+        "biscuits": 16
+      },
+      "rendered": {
+        "user": "<data>\n{\"note\":\"ogni marinaio ha mangiato un biscotto\",\"target\":{\"alias\":\"t\",\"id\":\"biscuits\",\"label\":\"Biscuits\",\"value\":16},\"context\":[{\"alias\":\"f1\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f2\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8}]}\n</data>",
+        "supplied": {
+          "f1": 6,
+          "f2": 8,
+          "t": 16
+        },
+        "excluded": [],
+        "target_value": 16
+      }
+    },
+    {
+      "id": "fc-29",
+      "class": "field_ref",
+      "lang": "it",
+      "target": "owed",
+      "phrase": "ho restituito tre volte la mia astuzia",
+      "expect": {
+        "values": [
+          31
+        ]
+      },
+      "ref_fields": [
+        "cunning"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"ho restituito tre volte la mia astuzia\",\"target\":{\"alias\":\"t\",\"id\":\"owed\",\"label\":\"Owed\",\"value\":40},\"context\":[{\"alias\":\"f1\",\"id\":\"cunning\",\"label\":\"Cunning\",\"type\":\"integer\",\"value\":3},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"silver\",\"label\":\"Silver\",\"type\":\"integer\",\"value\":120},{\"alias\":\"f4\",\"id\":\"pay\",\"label\":\"Weekly pay\",\"type\":\"integer\",\"value\":5},{\"alias\":\"f5\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 3,
+          "f2": 6,
+          "f3": 120,
+          "f4": 5,
+          "f5": 9,
+          "t": 40
+        },
+        "excluded": [],
+        "target_value": 40
+      }
+    },
+    {
+      "id": "fc-30",
+      "class": "field_ref",
+      "lang": "it",
+      "target": "powder",
+      "phrase": "comprati tanti barili quante le settimane in mare",
+      "expect": {
+        "values": [
+          33
+        ]
+      },
+      "ref_fields": [
+        "weeks"
+      ],
+      "rendered": {
+        "user": "<data>\n{\"note\":\"comprati tanti barili quante le settimane in mare\",\"target\":{\"alias\":\"t\",\"id\":\"powder\",\"label\":\"Powder kegs\",\"value\":25},\"context\":[{\"alias\":\"f1\",\"id\":\"nerve\",\"label\":\"Nerve\",\"type\":\"integer\",\"value\":4},{\"alias\":\"f2\",\"id\":\"sailors\",\"label\":\"Sailors\",\"type\":\"integer\",\"value\":6},{\"alias\":\"f3\",\"id\":\"weeks\",\"label\":\"Weeks at sea\",\"type\":\"integer\",\"value\":8},{\"alias\":\"f4\",\"id\":\"lanterns\",\"label\":\"Lanterns\",\"type\":\"integer\",\"value\":9}]}\n</data>",
+        "supplied": {
+          "f1": 4,
+          "f2": 6,
+          "f3": 8,
+          "f4": 9,
+          "t": 25
+        },
+        "excluded": [],
+        "target_value": 25
+      }
+    }
+  ]
+}

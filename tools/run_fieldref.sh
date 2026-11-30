@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Field-reference experiment runner (prototype tier; decision rule: tools/fieldref-prereg.md).
+# Field-reference experiment runner (prototype tier; decision rules: tools/fieldref*-prereg.md,
+# experiment 6 on the fresh cases: tools/fieldref6-prereg.md).
 # Granite 4.2 3B Q4_K_M on the CPU, two arms (base = v2-base, the prefix before ASSIST-52,
 # compact = the shipped v2, which adds the compact-reply sentence), pass 1 only, 5 threads (ASSIST-41 here), over the 30 cases of
 # tools/assist-eval/fieldref-cases.json. Unattended, never reads input.
@@ -25,6 +26,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-/media/data/mimik/fieldref/runs/$(date +%Y%m%d-%H%M)}
 LOAD_MAX=${LOAD_MAX:-1.0}
 ARMS=${ARMS:-base compact}
+# CASES: the cases file under tools/ (default the dev cases; fresh-fr/ for experiment 6).
+CASES=${CASES:-assist-eval/fieldref-cases.json}
 MODEL=${MODEL:-granite42-3b}
 THREADS=${THREADS:-5}
 CPUS=${CPUS:-0,1,2,3,4}
@@ -61,16 +64,17 @@ for arm in $ARMS; do
     ids) contract=v2-ids ;;
     A|v2-compact) contract=v2-compact ;;
     D53|v2-ids-53) contract=v2-ids-53 ;;
+    D53x|v2-ids-53x) contract=v2-ids-53x ;;
     *) echo "unknown arm $arm" >&2; exit 2 ;;
   esac
   CONTRACT=$contract PRIME=1 PASSES=1 STRESS=0 COLD=1 COLD_ONLY='' THREADS=$THREADS CPUS=$CPUS \
-    CASES=assist-eval/fieldref-cases.json MAX_TOKENS=${MAX_TOKENS:-352} NAME=fieldref DEADLINE_EPOCH=$deadline \
+    CASES=$CASES MAX_TOKENS=${MAX_TOKENS:-352} NAME=fieldref DEADLINE_EPOCH=$deadline \
     "$ROOT/tools/run_assist_screen.sh" "$OUT/$arm" "$MODEL" </dev/null \
     || { echo "$(date '+%F %T') $arm: runner exit $?" | tee -a "$OUT/run.log"; failed=1; }
   if [ -s "$OUT/$arm/$MODEL/screen.jsonl" ]; then
     python3 -I "$ROOT/tools/assist_eval.py" summarize "$OUT/$arm/$MODEL/screen.jsonl" \
       > "$OUT/summary-$arm.json" || echo "$arm: summary failed" | tee -a "$OUT/run.log"
-    python3 -I "$ROOT/tools/assist_eval.py" fieldref-summary "$OUT/$arm/$MODEL/screen.jsonl" \
+    python3 -I "$ROOT/tools/assist_eval.py" fieldref-summary --cases "$ROOT/tools/$CASES" "$OUT/$arm/$MODEL/screen.jsonl" \
       > "$OUT/fieldref-$arm.json" || { echo "$(date '+%F %T') $arm: INVALID run (not all 30 cases completed)" | tee -a "$OUT/run.log"; invalid=1; }
   else
     echo "$(date '+%F %T') $arm: INVALID run (no screen ledger)" | tee -a "$OUT/run.log"; invalid=1
