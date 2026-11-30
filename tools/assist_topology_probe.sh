@@ -11,7 +11,8 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$1 KEY=$2 PROBE_VOLUME=${3:-}
 FWD_IMAGE=alpine/socat@sha256:22d77becaeeea8ef56b8c4bb2312323acafe85354be6a85714ff5050e3537842
-CHECK_IMAGE=sha256:9578747a34f5e02cb7561c8e2a8903b75100b96ce1b0587d5fa4b687be0d3a9f
+# The October mimik-ci id is gone after rebuilds; the harness image is FROM it (sha256sum).
+CHECK_IMAGE=sha256:8477ff915533b4a21a9727d2804acd06bae15b93e95d60627f8e127cd7025a7d
 NET=mimik-assist2b-net FRONT=mimik-assist2b-front
 SRV=mimik-assist2b-srv FWD=mimik-assist2b-fwd LABEL=mimik.assist2b=topology
 mkdir -p "$OUT"

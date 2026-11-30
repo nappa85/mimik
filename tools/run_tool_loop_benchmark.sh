@@ -66,7 +66,8 @@ MAIN=$(dirname "$(timeout --foreground -k 5 30 git -C "$ROOT" rev-parse --path-f
 RUN_BASE=$ROOT/target/tool-loop-benchmark-$(date +%Y%m%d)
 # Local image ids, pinned because the tags may move: mimik-ci (hash checks) and
 # mimik-toolloop-py:20261015 (FROM mimik-ci plus chmod 0711 /root so uid 1000 reaches python).
-CHECK_IMAGE=sha256:9578747a34f5e02cb7561c8e2a8903b75100b96ce1b0587d5fa4b687be0d3a9f
+# The October mimik-ci id is gone after rebuilds; the harness image is FROM it (sha256sum).
+CHECK_IMAGE=sha256:8477ff915533b4a21a9727d2804acd06bae15b93e95d60627f8e127cd7025a7d
 HARNESS_IMAGE=sha256:8477ff915533b4a21a9727d2804acd06bae15b93e95d60627f8e127cd7025a7d
 OWNED=mimik-toolloop-v3-
 LABEL=mimik.toolloop=v3

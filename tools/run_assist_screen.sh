@@ -64,7 +64,8 @@ NAME=${NAME:-assist2b}
 EXTRA=()
 [ -n "$VARIANT" ] && EXTRA=(--variant "$VARIANT")
 EXTRA+=(--contract "$CONTRACT" --cases "/tools/$CASES")
-CHECK_IMAGE=sha256:9578747a34f5e02cb7561c8e2a8903b75100b96ce1b0587d5fa4b687be0d3a9f
+# The October mimik-ci id is gone after rebuilds; the harness image is FROM it (sha256sum).
+CHECK_IMAGE=sha256:8477ff915533b4a21a9727d2804acd06bae15b93e95d60627f8e127cd7025a7d
 HARNESS_IMAGE=sha256:8477ff915533b4a21a9727d2804acd06bae15b93e95d60627f8e127cd7025a7d
 NET=mimik-assist2b-net
 SRV=mimik-$NAME-srv
