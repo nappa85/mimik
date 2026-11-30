@@ -152,10 +152,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
 
 ## Other next actions
 
-- Browser smoke CSP coverage (review 2026-11-17, Minor): the signed-in scenario checks for CSP
-  violations only on the page each Owner stage ends on (the probe resets per page), and
-  `tools/lan_client.py` installs no probe; record violations across navigations (a
-  context-level list) and add the probe to the LAN gate.
 - Gates must use `--all-features` (the auth-feature suites hid a stale `<nav>` assertion until
   2026-11-17).
 - Prompt cache on the GPU path: pending live, RAM headroom on the minimum host.

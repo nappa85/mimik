@@ -22,6 +22,7 @@ from smoke_release import (
     prepare_unknown_registry_source,
     prepare_workspace_materials,
     publish_assist_definition,
+    record_csp,
     registry_cli,
     require,
     require_secret_free,
@@ -1099,7 +1100,7 @@ document.addEventListener('securitypolicyviolation', (event) => {
 """
 
 
-def run_assist_js_browser(page, campaign, version):
+def run_assist_js_browser(page, campaign, version, csp_log=None):
     """Step 2a with JavaScript: the sheet module saves Name, fields and cells without a
     reload, on Enter and when a changed field is left (D-AA), answers in JSON with exact
     integers, keeps drafts typed while a save is on its way, serialises saves per unit,
@@ -1187,6 +1188,31 @@ def run_assist_js_browser(page, campaign, version):
         "The sheet page lacks the strict CSP",
     )
     ready(page)
+    if csp_log is not None:
+        # The context-wide recorder sees a violation on the strict sheet page and keeps it
+        # across a navigation, which empties the page's own probe.
+        # Served once with an inline style attribute, which the parser reports (an
+        # evaluation through DevTools would not be reported).
+        def inline_style(route):
+            response = route.fetch()
+            body = response.text().replace("<body", '<body style="outline: 1px solid red"', 1)
+            route.fulfill(response=response, body=body)
+
+        page.route(sheet, inline_style)
+        page.reload()
+        # At least one: this scenario installs the page probe on its context and its page.
+        until(page, "window.__csp.length > 0")
+        page.unroute(sheet, inline_style)
+        page.reload()
+        ready(page)
+        require(
+            len(csp_log) == 1
+            and csp_log[0].startswith("style-src")
+            and page.evaluate("window.__csp") == [],
+            f"The context CSP recorder missed or lost a violation: {csp_log}",
+        )
+        csp_log.clear()
+        consoles.clear()
     require(
         page.locator('script[type="module"][src="/assets/sheet-assist.js"]').count() == 1
         and page.locator("script").count() == 1
@@ -1822,7 +1848,7 @@ def csp_clean(page, consoles, errors):
 
 
 def run_workspace_browser(
-    browser, page, viewport, binary, directory, collaborator, passwords, versions
+    browser, page, viewport, binary, directory, collaborator, passwords, versions, csp_log
 ):
     """Real campaign/runtime forms with an ordinary independent collaborator."""
     version, formula_version, list_version, assist_version = versions
@@ -2004,7 +2030,7 @@ def run_workspace_browser(
         stage = "catalogue reading"
         run_catalogue_browser(page, runtime_sheet, owner_page, no_overflow)
         stage = "assisted sheet with JavaScript"
-        run_assist_js_browser(page, generic, assist_version)
+        run_assist_js_browser(page, generic, assist_version, csp_log)
         page.goto("http://127.0.0.1:3000/auth/session")
     except AssertionError:
         raise
@@ -2204,8 +2230,14 @@ def run_auth_scenario(browser, viewport, binary, directory, fixture):
     context.set_default_timeout(15_000)
     # CSP and Trusted Types violations on every page of the scenario (checked after each stage).
     context.add_init_script(CSP_PROBE)
+    csp_log = record_csp(context)
     page = context.new_page()
     violations = []
+
+    def csp_none(stage):
+        # Counts only: blocked URIs could carry credentials (diagnostics redacted).
+        require(not csp_log, f"{len(csp_log)} CSP violation(s) across the pages of {stage}")
+
     consoles = []
     page.on("console", lambda message: consoles.append(message.text))
 
@@ -2344,10 +2376,13 @@ def run_auth_scenario(browser, viewport, binary, directory, fixture):
         owner = login("smoke-owner", passwords[0])
         run_material_browser(page, "http://127.0.0.1:3000")
         csp_clean(page, consoles, [])
+        csp_none("material review")
         run_admin_ruleset_browser(page, "http://127.0.0.1:3000")
         csp_clean(page, consoles, [])
+        csp_none("ruleset administration")
         run_account_admin_browser(browser, page, viewport, directory)
         csp_clean(page, consoles, [])
+        csp_none("account administration")
         stop(process, log)
         process, log = start(binary, directory, auth=True)
         require("disabled" in page.reload().text(), "Browser account state lost on restart")
@@ -2367,7 +2402,9 @@ def run_auth_scenario(browser, viewport, binary, directory, fixture):
             collaborator,
             passwords,
             (version, formula_version, list_version, assist_version),
+            csp_log,
         )
+        csp_none("the workspace")
         for path in AUTH_DENIED_PATHS:
             response = page.goto("http://127.0.0.1:3000" + path)
             require(
@@ -2435,6 +2472,7 @@ def run_auth_scenario(browser, viewport, binary, directory, fixture):
         page.wait_for_url("**/auth/login")
         reject_replay(current)
         reject_replay(owner)
+        csp_none("sign-out")
         require(not violations, "Auth browser violation (diagnostics redacted)")
     except AssertionError:
         raise

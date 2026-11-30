@@ -72,6 +72,24 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+CSP_RECORDER = """
+document.addEventListener('securitypolicyviolation', (event) => {
+  window.__mimikCspReport(`${event.violatedDirective} ${event.blockedURI}`);
+});
+"""
+
+
+def record_csp(context):
+    """The CSP and Trusted Types violations of every page of `context`, kept across
+    navigations and tabs (a page's own `window.__csp` probe starts empty on each document).
+    The binding and the init script run through DevTools, which the page's CSP does not
+    govern."""
+    log = []
+    context.expose_binding("__mimikCspReport", lambda _source, text: log.append(text))
+    context.add_init_script(CSP_RECORDER)
+    return log
+
+
 # The CLI prints the error enums' Display text (`Error: <message>`).
 ACCOUNT_CONFLICT = (
     "This character was changed in another tab. Copy your edits, reload, and try again."

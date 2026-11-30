@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from lan_stream import Peer, suite, wait_for_port
 from material_browser import run_material_browser
-from smoke_release import require, wait_until
+from smoke_release import record_csp, require, wait_until
 
 OWNER_PASSWORD = "Synthetic initial password 2026!"
 STAGE = "startup"
@@ -267,6 +267,8 @@ def scenario(browser, address, origin, viewport, name, verification=None, proxy=
     recipient_context.set_default_timeout(15_000)
     recipient = recipient_context.new_page()
     violations = []
+    # Every page of both contexts, across navigations (counts only in the message).
+    csp_logs = [record_csp(context), record_csp(recipient_context)]
     for jar in (context, recipient_context):
         jar.on(
             "request",
@@ -429,6 +431,10 @@ def scenario(browser, address, origin, viewport, name, verification=None, proxy=
                 "HTTPS logout/deletion cookie lost Secure",
             )
         require(not any(violations), "Credential entered a request URL or referrer")
+        require(
+            not any(csp_logs),
+            f"{sum(map(len, csp_logs))} CSP violation(s) across the LAN pages",
+        )
     finally:
         context.close()
         recipient_context.close()
