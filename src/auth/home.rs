@@ -701,7 +701,7 @@ fn events(
     arguments: impl rusqlite::Params,
 ) -> Result<Vec<Event>, AppError> {
     Ok(db
-        .prepare(sql)?
+        .prepare_cached(sql)?
         .query_map(arguments, |row| {
             Ok(Event {
                 id: row.get(0)?,
@@ -731,27 +731,43 @@ fn player_events(db: &Connection, account: i64, since: i64) -> Result<Block, App
         ),
         params![account, since],
     )?;
-    // Every campaign they run now (no campaign count is capped, RR-8), each read through
-    // `campaign_events (campaign_id, occurred_at)` with its own limit: the cost is one indexed
-    // read of at most `FETCH` rows per campaign the account runs.
-    let mastered: Vec<i64> = db
-        .prepare("SELECT campaign_id FROM campaign_members WHERE account_id=?1 AND state='active' AND role='master' ORDER BY campaign_id")?
-        .query_map([account], |row| row.get(0))?
+    // Every campaign they run now (no campaign count is capped, RR-8), newest activity first:
+    // each campaign's latest event by someone else is read backwards through
+    // `campaign_events (campaign_id, occurred_at)`. Campaigns are read through that index with their own limit and one cached
+    // statement, keeping only the newest `FETCH` events; once that many are held, the read stops
+    // at the first campaign whose latest event is older than the oldest kept one (every later
+    // campaign is older still).
+    let mastered: Vec<(i64, i64)> = db
+        .prepare(
+            "SELECT m.campaign_id,(SELECT max(e.occurred_at) FROM campaign_events e WHERE e.campaign_id=m.campaign_id AND e.actor_id<>?1) AS latest
+             FROM campaign_members m WHERE m.account_id=?1 AND m.state='active' AND m.role='master'
+               AND latest>?2
+             ORDER BY latest DESC,m.campaign_id",
+        )?
+        .query_map(params![account, since], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
+    let keep = SHOWN + 1;
+    let mut seen: std::collections::HashSet<i64> = own.iter().map(|event| event.id).collect();
     let mut all = own;
-    for campaign in mastered {
-        let run = events(
-            db,
-            &format!(
-                "{columns} WHERE e.campaign_id=?3 AND e.occurred_at>?2 AND e.actor_id<>?1
-                 ORDER BY e.occurred_at DESC,e.id DESC LIMIT {FETCH}"
-            ),
-            params![account, since, campaign],
-        )?;
-        for event in run {
-            if all.iter().all(|seen| seen.id != event.id) {
-                all.push(event);
-            }
+    let campaign_sql = format!(
+        "{columns} WHERE e.campaign_id=?3 AND e.occurred_at>?2 AND e.actor_id<>?1
+         ORDER BY e.occurred_at DESC,e.id DESC LIMIT {FETCH}"
+    );
+    for (campaign, latest) in mastered {
+        if all.len() >= keep
+            && all
+                .iter()
+                .map(|event| event.at)
+                .min()
+                .is_some_and(|oldest| latest < oldest)
+        {
+            break;
+        }
+        let run = events(db, &campaign_sql, params![account, since, campaign])?;
+        all.extend(run.into_iter().filter(|event| seen.insert(event.id)));
+        if all.len() > keep {
+            all.sort_by_key(|event| std::cmp::Reverse((event.at, event.id)));
+            all.truncate(keep);
         }
     }
     all.sort_by_key(|event| std::cmp::Reverse((event.at, event.id)));

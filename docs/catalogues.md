@@ -70,8 +70,10 @@ migration's ordinal CHECKs to them.
 | Owner text | 20,000 scalars per entry, 1 MiB (UTF-8) in total |
 | Linked catalogues per definition | 8 |
 
-Retirement does not free capacity. The entry, reference and byte caps keep a publication's
-write-lock hold under 2 s on the profiling host (see "Lock budget").
+Retirement does not free capacity. The entry, reference and byte caps are safety bounds (RR-8):
+they keep a publication's write-lock hold under 2 s on the profiling host (see "Lock budget"),
+with about 0.2 s of headroom at the worst measured shape; 8,192 entries failed it
+(`results.md`, catalogue caps).
 
 ## Commands
 

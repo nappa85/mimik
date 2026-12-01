@@ -158,6 +158,7 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
 - **ASSIST-L9** [history] Undo and history show enum option IDs ("was guard"), not labels.
 - **ASSIST-L10** [entry] The switch offer lasts until the cell changes (no dismissal records); step 2c must not rely on its lifetime or treat a shown offer as confirmation.
 - **RR-L1** [history] The history list does not show each revision's validity flag (ASSIST-19): open a revision to see it. A per-row flag would decode and evaluate every listed revision (up to 50 per page, each up to the 500 ms deadline) or needs a bounded cached result.
+- **RR-L3** [limits] Campaign page costs without count caps (RR-8) are measured warm only (`results.md`, 2026-12-01): the cold-cache cost of a sheet list that reads names out of 32 near-1 MiB snapshots on disk, and the Master's "Join requests to answer" with pending requests spread across many campaigns (its plan sorts them before the limit), are unmeasured.
 
 ## Formulas and sheet values
 
@@ -206,7 +207,6 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
 - **CAT-L14** [catalogues] Append-only catalogues grow forever: a mistaken entry can only be retired, and history pages show today's description for an old key.
 - **CAT-L15** [catalogues] `verify-catalogues` cost grows with history (about 8.4 s for 13 versions of up to 6,144 entries).
 - **CAT-L17** [catalogues] Publication certifies references, not text: unreviewed raw text can be garbled (the badge says so), and a description cannot cite part of a unit.
-- **RR-L2** [limits] The move to safety-only bounds (RR-8) is in progress (`docs/capacity-limits-plan.md`): the product caps are removed (migration 043); the per-campaign page costs at 1,024 members and the departure freeze are not yet re-measured, and not every listing's query plan is asserted.
 
 ## Campaigns and accounts
 

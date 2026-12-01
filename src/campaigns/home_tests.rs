@@ -919,3 +919,65 @@ async fn a_master_of_many_campaigns_sees_the_newest_campaigns_events() {
     let html = home(&app, &auth[1], false).await;
     assert!(html.contains("Many 140"), "{html}");
 }
+
+/// The Master's home merges the events of every campaign they run by time, wherever the newest
+/// are: the ten shown are the newest across all campaigns (campaigns are read newest activity
+/// first and the read stops at a campaign older than every kept event), and the Master's own
+/// actions neither show nor hide another campaign's events.
+#[tokio::test]
+async fn a_master_sees_the_newest_events_across_campaigns() {
+    let _lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let (_dir, store, auth, clock) = fixture().await;
+    let app = crate::auth::app(store.clone()).await.unwrap();
+    campaign_with_players(&store, &auth, &clock).await;
+    // Campaign 2: twelve old events (1001-1012). Campaign 3: three new ones. Campaign 4: one at
+    // 1007, tied with campaign 2's seventh and ranked above it by id. Campaign 5: the Master's own
+    // action, newest of all (never shown), and a player's event at 1009, tied with campaign 2's
+    // ninth and above it. Shown: 3's three, 2's 1012-1008, 5's one, 4's one.
+    store
+        .run(|db| {
+            db.execute_batch(
+                "DROP TRIGGER campaigns_insert; DROP TRIGGER campaign_members_insert;
+                 DROP TRIGGER campaign_events_insert; BEGIN;
+                 INSERT INTO campaigns(id,creator_id,game_id,edition_id,title,revision)
+                   VALUES(2,2,'synthetic-game','first','Old',1),(3,2,'synthetic-game','first','New',1),
+                         (4,2,'synthetic-game','first','Middle',1),(5,2,'synthetic-game','first','Fifth',1);
+                 INSERT INTO campaign_members(campaign_id,account_id,revision,state,role)
+                   VALUES(2,2,1,'active','master'),(3,2,1,'active','master'),(4,2,1,'active','master'),
+                         (5,2,1,'active','master');
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12)
+                 INSERT INTO campaign_events(campaign_id,actor_id,actor_epoch,target_id,action,occurred_at)
+                   SELECT 2,3,1,3,'request',1000+i FROM n;
+                 INSERT INTO campaign_events(campaign_id,actor_id,actor_epoch,target_id,action,occurred_at)
+                   VALUES(3,3,1,3,'request',2001),(3,3,1,3,'request',2002),(3,3,1,3,'request',2003),
+                         (4,3,1,3,'request',1007),(5,2,1,3,'remove',3000),(5,3,1,3,'request',1009);
+                 COMMIT;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let html = home(&app, &auth[1], false).await;
+    let page = scraper::Html::parse_document(&html);
+    let items = scraper::Selector::parse("section.home-block li").unwrap();
+    let titles: Vec<String> = page
+        .select(&items)
+        .map(|item| item.text().collect::<String>())
+        .filter(|text| text.contains("asked to join"))
+        .map(|text| {
+            ["New", "Middle", "Old", "Fifth"]
+                .into_iter()
+                .find(|title| text.contains(title))
+                .unwrap_or("?")
+                .to_owned()
+        })
+        .collect();
+    let count = |title: &str| titles.iter().filter(|t| *t == title).count();
+    assert_eq!(
+        (count("New"), count("Middle"), count("Old"), count("Fifth")),
+        (3, 1, 5, 1),
+        "{titles:?}\n{html}"
+    );
+    assert!(!html.contains("player2 removed"), "{html}");
+}

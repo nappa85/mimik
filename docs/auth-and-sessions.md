@@ -89,7 +89,7 @@ window: `private_sheet_edits (campaign_id, edited_at, sheet_id)` (migration 043:
 sheet's live edit time, four rows read per campaign the account runs) with the sheets and the
 `master_sheet_seen` primary key by key,
 `account_events (action, occurred_at)`, `campaign_events (target_id, occurred_at)`
-and `(campaign_id, occurred_at)` (one query per campaign the account runs, each limited), `source_suggestion_reports (imported_at)`, `source_pages (source_id, complete,
+and `(campaign_id, occurred_at)` (each campaign the account runs probed for its latest event by someone else, then read newest first with one cached statement and a limit, stopping at the first campaign older than every event kept), `source_suggestion_reports (imported_at)`, `source_pages (source_id, complete,
 pdf_page)`, `account_credentials` (partial, active rows) and `campaign_requests (account_id,
 state)` and its pending rows per campaign. "Open" suggestions (neither dismissed nor applied) cannot be indexed, so that block
 looks at the newest 1,000 suggestions only and says when older ones may exist. The Owner's

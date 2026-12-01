@@ -1566,6 +1566,38 @@ decides.**
   `xFilter` call is interrupted only at its next opcode). No vector search, fusion or
   recall@k measurement.
 
+## Campaign pages without count caps (2026-12-01)
+
+- **Question:** with the product caps removed (RR-8, migration 043), do the campaign pages stay
+  under 100 ms at 1,024 members and 1,024 campaigns?
+- **Setup:** the ignored test `campaigns::tests::capacity_measure_tests::capacity_measure_pages_at_scale`
+  (release, `mimik-ci` container, 12 CPUs, one run). Seeded with the seeded tables' triggers
+  dropped and recreated: one campaign with 1,024 extra players × 32 sheets of about 4 KiB
+  (32,768 sheets), 32 near-1 MiB sheets of one player and 1,024 pending join requests; 1,024 more
+  campaigns run by the same Master, each with a player, 5 sheets and 12 events (more than the
+  home reads from one campaign) at the same 12 times in every campaign, so the home's early stop
+  never fires and every campaign is read (its worst case). Each page through the
+  router and auth layer, in process: the first request after the seed, and the median and max
+  of five more.
+- **Numbers** (first / warm median, ms): Master's home 80.3 / 79.6 (worst case; 25.0 / 24.1
+  when the campaigns' events are newer campaign by campaign and the early stop skips the rest);
+  directory 0.7 / 0.5; campaign page as Master (roster, requests, sheet list) 32.9 / 33.1 (max
+  39.7; 46.2 in another run); Master workspace 33.3 / 33.3; campaign page as a player 1.1 / 1.0;
+  personal sheet list of the near-1 MiB player 32.4 / 32.2; that player's home 0.9 / 0.7.
+- **Home fix:** before it, the Master's home took 126.4 / 121.7 ms with the events newer campaign
+  by campaign: one statement prepared per campaign, a quadratic de-duplication and every
+  campaign's events kept. Now the campaigns are read newest activity first (each one's latest
+  event by someone else, read backwards through the time index), with one cached statement,
+  keeping the newest 11 events and stopping at the first campaign older than all of them.
+- **Conclusion:** every page is under the 100 ms budget warm (the Master's home with about 20 %
+  margin in its worst case), so no count bound comes back; only
+  the 32 retained sheets per custodian stay (the departure freeze). The pages listing the near-1
+  MiB sheets cost about 33 ms, likely reading their names out of the snapshots (not profiled).
+- **Limitations:** one run; "first" follows the seed, so the SQLite and OS caches are warm: the
+  cold-cache cost of reading 32 near-1 MiB snapshots from disk is not measured. Pending requests
+  are seeded in one campaign only, not spread across the Master's campaigns. In process, without
+  the network.
+
 ## Campaign departure freeze cost (2026-10-13)
 
 - **Question:** how many retained sheets per custodian and campaign can one departure freeze

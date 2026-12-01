@@ -28,6 +28,8 @@ mod assistant_admin_tests;
 mod assistant_download_tests;
 #[path = "assistant_model_tests.rs"]
 mod assistant_model_tests;
+#[path = "capacity_measure_tests.rs"]
+mod capacity_measure_tests;
 #[path = "catalogue_member_tests.rs"]
 mod catalogue_member_tests;
 #[path = "catalogue_tests.rs"]
