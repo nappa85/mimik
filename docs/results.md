@@ -1070,6 +1070,44 @@ the speed-up, not clean measurements. Runs: `…/fieldref/runs/*-v090-20261106`,
 - Conclusion: no reason to stay on b11610 for the screens; the switch of the product runtime
   pin is a separate change (branch `llama-v090`).
 
+## Field references, experiment 6: thinking on, fresh cases (2026-12-01)
+
+Prototype tier, pre-registered in `tools/fieldref6-prereg.md` (bar: correct_ref ≥ 24 and
+false_confident ≤ 3 of 30). 30 new cases `fc-01`–`fc-30`
+(`tools/assist-eval/fresh-fr/`), prompt D53, b12110 image, GPU, thinking on
+(`MAX_TOKENS=8192 CTX=16384`), one run per arm. Runs: `…/fieldref/runs/*-d53-think-fresh-20261130`.
+
+| Model | Dev (2026-11-06) | Fresh | Latency p50 / max | Output tokens p50 |
+|---|---|---|---|---|
+| Ornith-1.5-9B | 27/2/1 | 24/**5**/1 (`fc-29` hit the 8,192 cap) | 15 s / 461 s | 265 |
+| Qwen3.5-9B | 26/3/1 | 22/**8**/0 | 24 s / 80 s | 422 |
+| Granite 4.2 8B | 28/0/2 | not run yet (cut by the 09:00 stop) | — | — |
+
+- Under the pre-registered rule, neither Ornith-1.5-9B nor Qwen3.5-9B is confirmed: both
+  exceed 3 false-confident answers. Their dev results are treated as fitted to the dev cases.
+- The expected values were re-checked against the sheet after the run. The errors share one
+  pattern: the reply is the amount of the change, not the target after it (`fc-05`
+  `sailors*weeks` for `t + sailors*weeks`; `fc-14`, `fc-16`, `fc-30` the bare field; `fc-25`
+  `sailors/3`). Both models fail `fc-05`, `fc-14`, `fc-16`, `fc-25`, `fc-30`.
+- Pending: Granite 4.2 8B thinking on, and the thinking-off references for Ornith and Qwen.
+
+## Assisted interpretation: 2b screen with thinking on (2026-11-30)
+
+Prototype tier, exploratory, one run per model. Prompt D53, b12110 image, GPU,
+`REASONING=on MAX_TOKENS=8192 CTX=16384`, 50 cases × 2 passes + 4 stress. Runs:
+`…/assist-2c1/runs/*-think-gpu-v090-20261130`.
+
+| Model | Thinking on (pass 1) | Thinking off (2026-11-06) | Latency p50 / p95 | Output tokens p50 |
+|---|---|---|---|---|
+| Ornith-1.5-9B | 46/2/2 | 45/3/2 | 9.8 s / 26 s | 159 |
+| Qwen3.5-9B | 45/2/3 (2 replies hit the cap) | 42/4/4 | 15 s / 68 s | 257 |
+| Granite 4.2 8B | 46/2/2 (pass agreement 49/50) | 44/4/2 | 64 s / 126 s | 2,616 |
+
+- Thinking gains 1–3 cases on n = 50, within one-run noise, at 5–45× the latency of the
+  thinking-off runs. Granite's thinking is too long for interactive use.
+- Qwen's latencies are indicative only: a desktop application ran on the GPU for about five
+  minutes of its screen. Its answers are unaffected (greedy decoding).
+
 ## Assisted interpretation: shipped prompt D on the 2b screen (ASSIST-56, 2026-10-27)
 
 Prototype tier, one run (`tools/run_assist_screen.sh`, `CONTRACT=v2-ids-53 PRIME=1
