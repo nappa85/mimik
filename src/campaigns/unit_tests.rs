@@ -1332,3 +1332,23 @@ async fn the_busy_page_of_a_form_is_bounded() {
     let bound = super::list_tests::FIXED_PAGE_BYTES + 5 * super::super::web::ECHO_BYTES;
     assert!(busy.len() <= bound, "{} > {bound}", busy.len());
 }
+
+/// ASSIST-L13: a refused scalar entry holding a line break comes back in a textarea, so a
+/// retry posts the same text (a single-line input would drop the break).
+#[tokio::test]
+async fn a_refused_scalar_entry_with_a_line_break_keeps_it() {
+    let _auth_lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let setup = setup(&choices()).await;
+    created(
+        &setup,
+        &[("value-stance", "guard"), ("value-inspired", "false")],
+    )
+    .await;
+    let html = page(&setup).await;
+    let (action, pairs) = unit_form(&html, "v0", Some("\n84\n15"));
+    let (status, refused) = setup.post(&action, pairs).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert!(refused.contains("<textarea id=\"v0\""), "{refused}");
+    assert_eq!(shown(&refused, "v0"), "\n84\n15");
+}

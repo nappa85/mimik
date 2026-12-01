@@ -1490,3 +1490,33 @@ async fn two_tabs_without_script_keep_each_cells_base() {
         "stored kept"
     );
 }
+
+/// ASSIST-L13: a refused cell entry holding a line break comes back in a textarea, so a
+/// retry posts the same text (a single-line input would drop the break).
+#[tokio::test]
+async fn a_refused_cell_entry_with_a_line_break_keeps_it() {
+    let _auth_lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let setup = setup(&assist()).await;
+    three_rows(&setup).await;
+    let html = page(&setup).await;
+    // A leading break too: the textarea's first newline is the template's own.
+    let (status, refused) = enter(&setup, &html, "row-4-0-1", "\n1\n2").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert!(refused.contains("<textarea id=\"row-4-0-1\""), "{refused}");
+    let (_, pairs) = unit_form(&refused, "row-4-0-1", None);
+    assert_eq!(
+        pairs.iter().find(|(k, _)| k == "value").unwrap().1,
+        "\n1\n2"
+    );
+    // The full form (here the create page) keeps a refused draft's break the same way.
+    let rows = [item("", "Axe", "\n1\n2")];
+    let (status, refused) = setup.post(&create_path(&setup), form(0, &[], &rows)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    let page = scraper::Html::parse_document(&refused);
+    let cell = page
+        .select(&scraper::Selector::parse("textarea[name=\"row-4-0-1\"]").unwrap())
+        .next()
+        .unwrap_or_else(|| panic!("no textarea for the cell: {refused}"));
+    assert_eq!(cell.text().collect::<String>(), "\n1\n2");
+}

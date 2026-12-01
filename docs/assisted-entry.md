@@ -186,7 +186,10 @@ and integer list properties `["integer","null"]` (the nullable wrapper is idempo
 A saved runtime page the reader may edit has no full-page form. Each **unit** is its own form
 with hidden `csrf` and `base` (the revision its value was read at) and one Save button after
 the control, named "Save <label>" (`aria-labelledby`). Enter in a single-line input submits
-it; selects, Known/Unknown pairs and multiline fields save with their button. Scalar DOM ids
+it; selects, Known/Unknown pairs and multiline fields save with their button. A number or
+text entry holding a line break (a refused entry, or a text value saved with one) is shown in
+a textarea, on unit and full forms alike, so a retry posts it unaltered; it saves with its
+button, as Enter there adds a line. Scalar DOM ids
 use the field index (`v0`, `label-0`, `note-0`); metadata uses `meta-name`, `meta-notes`.
 
 | Unit | Route | Keys |

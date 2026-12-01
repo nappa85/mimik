@@ -194,9 +194,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   constraint failure, the `dropped()` wording, or the queue drop itself after an unreadable 409
   (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422; `sheet_json::integer` indexes fields directly. No JS linter in CI
   (ASSIST-L17).
-- Kept entries lose control characters in single-line inputs (ASSIST-L13): cell inputs, and
-  a lone CR in a refused quick-add entry (switch to a textarea on any control character but
-  tab).
 - Replace capacity caps with safety-only limits (RR-L2).
 - Catalogues step 5 for the merged steps 1–3: local-data inventory entries, the D12 CI check
   (no non-synthetic catalogue rows in fixtures or packages), the R15 note in
