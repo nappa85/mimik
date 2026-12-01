@@ -887,3 +887,35 @@ fn drop_lists_match_migration_031() {
         );
     }
 }
+
+/// RR-L2: the home page reads the events of every campaign a Master runs, not the first 129
+/// (the per-campaign reads stopped at `LIMIT 129`, relying on the 128-campaign cap). The
+/// campaigns are seeded by SQL with the creation triggers set aside (fixture only).
+#[tokio::test]
+async fn a_master_of_many_campaigns_sees_the_newest_campaigns_events() {
+    let _lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let (_dir, store, auth, clock) = fixture().await;
+    let app = crate::auth::app(store.clone()).await.unwrap();
+    campaign_with_players(&store, &auth, &clock).await;
+    store
+        .run(|db| {
+            db.execute_batch(
+                "DROP TRIGGER campaigns_insert; DROP TRIGGER campaign_members_insert;
+                 DROP TRIGGER campaign_events_insert; BEGIN;
+                 WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<140)
+                 INSERT INTO campaigns(id,creator_id,game_id,edition_id,title,revision)
+                   SELECT i,2,'synthetic-game','first','Many '||i,1 FROM n;
+                 WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i+1 FROM n WHERE i<140)
+                 INSERT INTO campaign_members(campaign_id,account_id,revision,state,role)
+                   SELECT i,2,1,'active','master' FROM n;
+                 INSERT INTO campaign_events(campaign_id,actor_id,actor_epoch,target_id,action,occurred_at)
+                   VALUES(140,3,1,3,'request',160); COMMIT;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let html = home(&app, &auth[1], false).await;
+    assert!(html.contains("Many 140"), "{html}");
+}

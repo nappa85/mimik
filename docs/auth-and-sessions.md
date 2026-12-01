@@ -89,8 +89,7 @@ window: `private_sheet_history (sheet_id, revision, occurred_at)` (migration 040
 edit time sits after the snapshot in the row) with `private_sheets_classes` and the
 `master_sheet_seen` primary key (at most 2,048 sheets exist across all campaigns),
 `account_events (action, occurred_at)`, `campaign_events (target_id, occurred_at)`
-and `(campaign_id, occurred_at)` (one query per campaign the account runs, at most 128
-exist), `source_suggestion_reports (imported_at)`, `source_pages (source_id, complete,
+and `(campaign_id, occurred_at)` (one query per campaign the account runs, each limited), `source_suggestion_reports (imported_at)`, `source_pages (source_id, complete,
 pdf_page)`, `account_credentials` (partial, active rows) and `campaign_requests (account_id,
 state)`. "Open" suggestions (neither dismissed nor applied) cannot be indexed, so that block
 looks at the newest 1,000 suggestions only and says when older ones may exist. The Owner's

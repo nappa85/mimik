@@ -721,10 +721,11 @@ fn player_events(db: &Connection, account: i64, since: i64) -> Result<Block, App
         ),
         params![account, since],
     )?;
-    // The campaigns they run now (at most 128 campaigns exist), each read through
-    // `campaign_events (campaign_id, occurred_at)` with its own limit.
+    // Every campaign they run now (no campaign count is capped, RR-8), each read through
+    // `campaign_events (campaign_id, occurred_at)` with its own limit: the cost is one indexed
+    // read of at most `FETCH` rows per campaign the account runs.
     let mastered: Vec<i64> = db
-        .prepare("SELECT campaign_id FROM campaign_members WHERE account_id=?1 AND state='active' AND role='master' ORDER BY campaign_id LIMIT 129")?
+        .prepare("SELECT campaign_id FROM campaign_members WHERE account_id=?1 AND state='active' AND role='master' ORDER BY campaign_id")?
         .query_map([account], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     let mut all = own;
