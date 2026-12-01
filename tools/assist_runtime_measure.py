@@ -503,11 +503,13 @@ def server(args):
         # Cancellation mid-generation: drop at the 20th token, then a superseding request.
         cancel_generation = run.stream_first_token(filler(0), args.max_tokens, drop_at_token=20)
         mid_generation = run.stream_first_token(filler(1), 8)
-        # Mid-prompt: a fresh 1 KiB part (uncached) dropped at an absolute 3 s deadline. It is
-        # a mid-prompt cancel only if no token had arrived by then (`tokens` 0); on a fast
-        # GPU prompt evaluation ends first and the record says so.
+        # Mid-prompt: a fresh 1 KiB part (uncached) dropped at an absolute deadline
+        # (`--mid-prompt-drop-after`, 3 s; the GPU evaluates it in well under 1 s). It is a
+        # mid-prompt cancel only if no token had arrived by then (`tokens` 0); the record says so.
         cancel_prompt = run.stream_first_token(
-            filler(2, 1024).replace(" ", "x"), args.max_tokens, drop_after=3
+            filler(2, 1024).replace(" ", "x"),
+            args.max_tokens,
+            drop_after=args.mid_prompt_drop_after,
         )
         mid_prompt = run.stream_first_token(filler(1), 8)
         out["superseding_first_token_s"] = {
@@ -833,6 +835,12 @@ def main(argv=None):
         "--gpu-device", help="run the Vulkan build on this device (for example Vulkan0)"
     )
     srv.add_argument("--jobs", type=int, default=4)
+    srv.add_argument(
+        "--mid-prompt-drop-after",
+        type=float,
+        default=3.0,
+        help="seconds after the send at which the mid-prompt cancel drops (default 3)",
+    )
     che = commands.add_parser("cache")
     che.add_argument("--models-dir", type=Path, required=True)
     che.add_argument("--runtime", type=Path, required=True)

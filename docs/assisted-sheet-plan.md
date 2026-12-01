@@ -549,8 +549,7 @@ checks run on the dev host with the GPU fan on manual, evening or weekend, throu
 - from the trace, bind only the sysfs files and ICD manifests that are read and limit the
   loader to the selected card's driver (ASSIST-L44, ASSIST-L45), after another driver (AMDVLK,
   Intel, NVIDIA) has been traced where one is available;
-- re-measure the superseding-job timings on both paths with the fixed helper, then the GPU-path
-  checks at each llama.cpp pin change (`tools/assist_gpu_live.py`).
+- the GPU-path checks at each llama.cpp pin change (`tools/assist_gpu_live.py`).
 
 ### 2d-2 Model downloads
 

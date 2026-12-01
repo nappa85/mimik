@@ -139,8 +139,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
    ABI-6 live checks, as documented).
 3. Owed measurements: the minimum-host and AppArmor VM checks (ASSIST-L36); GPU-path checks
    at each llama.cpp pin change (`tools/assist_gpu_live.py`); a trace of the GPU path on another
-   driver (AMDVLK, Intel, NVIDIA) for ASSIST-L44/L45; the superseding-job (cancel) timings on CPU and GPU with the fixed
-   helper.
+   driver (AMDVLK, Intel, NVIDIA) for ASSIST-L44/L45.
 
 ## Blockers
 
