@@ -1060,6 +1060,10 @@ struct AssistForms {
     switch: bool,
     undo: bool,
     rows: bool,
+    /// Whether each bundle's members still hold ([`assist_web::changed_members`]), computed
+    /// once per bundle on a page instead of once per member's cell. Valid because one
+    /// `AssistForms` serves one render of one unchanging view; never reuse it across views.
+    bundles_hold: BTreeMap<i64, bool>,
 }
 
 impl Actions {
@@ -1116,7 +1120,9 @@ impl Actions {
             match view.notes.bundles.get(&bundle) {
                 Some(members)
                     if members.len() <= super::notes::MAX_BUNDLE
-                        && assist_web::changed_members(view, members).is_none() =>
+                        && *forms.bundles_hold.entry(bundle).or_insert_with(|| {
+                            assist_web::changed_members(view, members).is_none()
+                        }) =>
                 {
                     with = members.len().saturating_sub(1);
                 }
