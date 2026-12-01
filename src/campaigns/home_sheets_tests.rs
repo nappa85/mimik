@@ -878,3 +878,29 @@ async fn the_masters_sheet_list_merges_both_classes_in_id_order() {
         .unwrap();
     assert_eq!(master.rows.len(), 7);
 }
+
+/// The NPC range alone can fill a page: two Masters keep 26 NPCs each (32 is the bound per
+/// custodian), so the first page shows 50 and offers Next, and the next page the remaining 2.
+#[tokio::test]
+async fn the_masters_sheet_list_pages_through_npcs_alone() {
+    let _locks = lock().await;
+    let setup = world().await;
+    for index in 0..52 {
+        let who = if index % 2 == 0 { 1 } else { 3 };
+        create_named(&setup, who, setup.campaign, &format!("NPC {index}"), true).await;
+    }
+    let first = setup
+        .store
+        .private_list_page(setup.auth[1].clone(), Some(setup.campaign), 0)
+        .await
+        .unwrap();
+    assert_eq!(first.rows.len(), 50);
+    let next = first.next.expect("a second page");
+    let second = setup
+        .store
+        .private_list_page(setup.auth[1].clone(), Some(setup.campaign), next)
+        .await
+        .unwrap();
+    assert_eq!(second.rows.len(), 2);
+    assert_eq!(second.next, None);
+}
