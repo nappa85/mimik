@@ -9,7 +9,7 @@ const FIXTURE: &str = include_str!("../../../schemas/formula-conformance-v1.json
 /// first release profile 1 itself may still change (user decision D-Y; content revision 2,
 /// assisted sheet slice 1.4); from the first release on, an outcome change, including one under
 /// a `cel`/`antlr4rust` bump, means `formula_profile` 2, not an edit here.
-const FIXTURE_SHA256: &str = "5af7ce8f1610ca4a41a2a8ecd6b0f387b60c0989a7ef8287f116d5c925cb6b40";
+const FIXTURE_SHA256: &str = "f579770c086eac941202fc16eeb4d1501414bb4d8c4f3dacc37caf7b8ee5a205";
 
 #[derive(Deserialize)]
 #[serde(untagged)]

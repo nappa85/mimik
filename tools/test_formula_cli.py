@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "schemas" / "formula-conformance-v1.json"
 # Must equal FIXTURE_SHA256 in src/definitions/formula/tests.rs (hash-locked golden fixture).
-FIXTURE_SHA256 = "5af7ce8f1610ca4a41a2a8ecd6b0f387b60c0989a7ef8287f116d5c925cb6b40"
+FIXTURE_SHA256 = "f579770c086eac941202fc16eeb4d1501414bb4d8c4f3dacc37caf7b8ee5a205"
 
 
 def binary() -> Path:

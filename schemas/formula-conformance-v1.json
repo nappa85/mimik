@@ -1,7 +1,7 @@
 {
  "version": 1,
  "profile": "cel-mimik-1",
- "note": "Golden, hash-locked conformance fixture for CEL profile mimik-1. Changing any outcome needs a reviewed profile decision; see docs/derived-formulas-plan.md. Content revision 2 (assisted sheet slice 1.4, user decision D-Y: profile cel-mimik-1 may change until the first release): unknown integers.",
+ "note": "Golden, hash-locked conformance fixture for CEL profile mimik-1. Changing any outcome needs a reviewed profile decision; see docs/formulas.md and decision F-3 in docs/decisions.md. Content revision 2 (assisted sheet slice 1.4, user decision D-Y: profile cel-mimik-1 may change until the first release): unknown integers.",
  "declarations": {
   "basic": {
    "fields": [
