@@ -171,6 +171,31 @@ fn bound_notes_hold(
     Ok(())
 }
 
+/// Which sheets a sheet-list page shows; each variant reads one index range from the cursor
+/// (RR-L2 step 2), never the whole table filtered afterwards.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SheetList {
+    /// Every sheet the account keeps (`?2` the account), through `private_sheets_personal`.
+    Mine,
+    /// The account's sheets in one campaign (`?2` the campaign, `?3` the account), through
+    /// `private_sheets_custody`.
+    MineInCampaign,
+    /// Every sheet of one campaign, for its Master (`?2` the campaign): the two classes are two
+    /// ranges of `private_sheets_classes`, at most 51 rows each, merged by id.
+    Campaign,
+}
+
+/// The sheet-list query of a variant; `?1` is the cursor (ids above it), 51 rows at most.
+pub(crate) fn sheet_list_sql(list: SheetList) -> String {
+    const COLUMNS: &str = "id,CASE WHEN length(CAST(snapshot AS BLOB))<=1048576 THEN CASE WHEN length(json_extract(snapshot,'$.name'))<=100 THEN json_extract(snapshot,'$.name') END END,CASE WHEN length(state)<=6 THEN state END,revision";
+    let filter = match list {
+        SheetList::Mine => "custodian_id=?2 AND id>?1".to_owned(),
+        SheetList::MineInCampaign => "campaign_id=?2 AND custodian_id=?3 AND id>?1".to_owned(),
+        SheetList::Campaign => "id IN (SELECT id FROM (SELECT id FROM private_sheets WHERE campaign_id=?2 AND is_npc=0 AND id>?1 ORDER BY id LIMIT 51) UNION ALL SELECT id FROM (SELECT id FROM private_sheets WHERE campaign_id=?2 AND is_npc=1 AND id>?1 ORDER BY id LIMIT 51))".to_owned(),
+    };
+    format!("SELECT {COLUMNS} FROM private_sheets WHERE {filter} ORDER BY id LIMIT 51")
+}
+
 impl Store {
     #[cfg(test)]
     pub(crate) async fn private_list(
@@ -192,12 +217,40 @@ impl Store {
             return Err(AppError::Invalid("Cursor must be nonnegative."));
         }
         self.run_bounded_auth(move |db| {
-            let tx=db.transaction()?;auth.recheck(&tx)?;
-            let is_master=if let Some(id)=campaign_id{role(&tx,id,auth.account_id())?.as_deref()==Some("master")}else{false};
-            let list={let mut q=tx.prepare("SELECT id,CASE WHEN length(CAST(snapshot AS BLOB))<=1048576 THEN CASE WHEN length(json_extract(snapshot,'$.name'))<=100 THEN json_extract(snapshot,'$.name') END END,CASE WHEN length(state)<=6 THEN state END,revision FROM private_sheets WHERE id>?1 AND (?2 IS NULL OR campaign_id=?2) AND (custodian_id=?3 OR ?4) ORDER BY id LIMIT 51")?;
-                q.query_map(params![after,campaign_id,auth.account_id(),is_master],|r|Ok(SheetSummary{id:r.get(0)?,name:r.get(1)?,state:r.get(2)?,revision:r.get(3)?}))?.collect::<Result<Vec<_>,_>>()?};
-            auth.recheck(&tx)?;tx.commit()?;Ok(Listing::new(list,|row|row.id))
-        }).await
+            let tx = db.transaction()?;
+            auth.recheck(&tx)?;
+            let is_master = if let Some(id) = campaign_id {
+                role(&tx, id, auth.account_id())?.as_deref() == Some("master")
+            } else {
+                false
+            };
+            let row = |r: &rusqlite::Row<'_>| {
+                Ok(SheetSummary {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    state: r.get(2)?,
+                    revision: r.get(3)?,
+                })
+            };
+            let list = match campaign_id {
+                None => tx
+                    .prepare(&sheet_list_sql(SheetList::Mine))?
+                    .query_map(params![after, auth.account_id()], row)?
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(id) if is_master => tx
+                    .prepare(&sheet_list_sql(SheetList::Campaign))?
+                    .query_map(params![after, id], row)?
+                    .collect::<Result<Vec<_>, _>>()?,
+                Some(id) => tx
+                    .prepare(&sheet_list_sql(SheetList::MineInCampaign))?
+                    .query_map(params![after, id, auth.account_id()], row)?
+                    .collect::<Result<Vec<_>, _>>()?,
+            };
+            auth.recheck(&tx)?;
+            tx.commit()?;
+            Ok(Listing::new(list, |row| row.id))
+        })
+        .await
     }
 
     pub(crate) async fn private_read(

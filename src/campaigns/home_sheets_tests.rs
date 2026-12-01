@@ -775,3 +775,106 @@ async fn the_request_listings_read_through_an_index() {
         );
     }
 }
+
+/// RR-L2 step 2: each sheet-list variant reads one index range from the cursor; the former
+/// single query (`(?2 IS NULL OR campaign_id=?2) AND (custodian_id=?3 OR ?4)`) walked
+/// `private_sheets` by primary key from the cursor and filtered every row afterwards.
+#[tokio::test]
+async fn the_sheet_lists_read_through_an_index() {
+    use super::super::sheets::{SheetList, sheet_list_sql};
+    let _locks = lock().await;
+    let setup = world().await;
+    let plans = setup
+        .store
+        .run(|db| {
+            let mut plans = Vec::new();
+            for (list, params, index) in [
+                (SheetList::Mine, 2, "private_sheets_personal"),
+                (SheetList::MineInCampaign, 3, "private_sheets_custody"),
+                (SheetList::Campaign, 2, "private_sheets_classes"),
+            ] {
+                let mut query =
+                    db.prepare(&format!("EXPLAIN QUERY PLAN {}", sheet_list_sql(list)))?;
+                let rows = query
+                    .query_map(
+                        rusqlite::params_from_iter(std::iter::repeat_n(1_i64, params)),
+                        |row| row.get::<_, String>(3),
+                    )?
+                    .collect::<Result<Vec<_>, _>>()?;
+                plans.push((list, index, rows));
+            }
+            Ok(plans)
+        })
+        .await
+        .unwrap();
+    for (list, index, plan) in &plans {
+        let text = plan.join("\n");
+        assert!(
+            plan.iter()
+                .any(|line| line.contains("SEARCH private_sheets USING") && line.contains(index)),
+            "{list:?}: {text}"
+        );
+        for line in plan {
+            assert!(
+                !line.contains("(rowid>?)") && !line.starts_with("SCAN private_sheets"),
+                "{list:?}: {text}"
+            );
+        }
+    }
+}
+
+/// The Master's sheet list merges the two classes by id: every sheet once, in id order, and the
+/// cursor resumes after the last id shown.
+#[tokio::test]
+async fn the_masters_sheet_list_merges_both_classes_in_id_order() {
+    let _locks = lock().await;
+    let setup = world().await;
+    for index in 0..6 {
+        create_named(
+            &setup,
+            1,
+            setup.campaign,
+            &format!("Sheet {index}"),
+            index % 3 != 0,
+        )
+        .await;
+    }
+    let all = setup
+        .store
+        .private_list_page(setup.auth[1].clone(), Some(setup.campaign), 0)
+        .await
+        .unwrap();
+    let ids: Vec<i64> = all.rows.iter().map(|row| row.id).collect();
+    assert_eq!(ids.len(), 6, "{ids:?}");
+    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "{ids:?}");
+    let rest = setup
+        .store
+        .private_list_page(setup.auth[1].clone(), Some(setup.campaign), ids[2])
+        .await
+        .unwrap();
+    assert_eq!(
+        rest.rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        ids[3..]
+    );
+    // A player's list of the same campaign is their own sheets only (MineInCampaign), never the
+    // Master's merge.
+    create_named(&setup, 2, setup.campaign, "Player sheet", false).await;
+    let player = setup
+        .store
+        .private_list_page(setup.auth[2].clone(), Some(setup.campaign), 0)
+        .await
+        .unwrap();
+    assert_eq!(
+        player.rows.len(),
+        1,
+        "{:?}",
+        player.rows.iter().map(|row| row.id).collect::<Vec<_>>()
+    );
+    assert!(!ids.contains(&player.rows[0].id));
+    let master = setup
+        .store
+        .private_list_page(setup.auth[1].clone(), Some(setup.campaign), 0)
+        .await
+        .unwrap();
+    assert_eq!(master.rows.len(), 7);
+}

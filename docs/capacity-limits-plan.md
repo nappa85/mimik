@@ -7,28 +7,25 @@ bounds against runaway memory, disk or time; no product caps).
 
 | Cap | Where | Protects today | Plan |
 | --- | --- | --- | --- |
-| 128 campaigns per instance | `domain.rs:143`, trigger `campaigns_insert` (012) | home events: one query per mastered campaign, `LIMIT 129` (`home.rs:724-744`) | remove after step 1 |
+| 128 campaigns per instance | `domain.rs:143`, trigger `campaigns_insert` (012) | home events: one query per mastered campaign, `LIMIT 129` | removed (043); the home reads every mastered campaign |
 | 32 campaigns per creator | same | as above | removed (043); no per-account ceiling (RR-8a) |
-| 2,048 private sheets per instance | `sheets.rs:465`, trigger `private_sheets_insert` (038) | home `EDITED_SHEETS` windows over every sheet of the mastered campaigns (`home.rs:487-500`); sheet list query plan (`sheets.rs:197`) | remove after steps 1-2 |
-| 64 members plus requesters per campaign | triggers `campaign_members_insert`, `campaign_requests_insert` (012) | sheets per campaign (about 64 × 32); `requests_to_answer` (`home.rs:645-653`) | remove (owner, 2026-12-01: full scope); steps 2-3 |
+| 2,048 private sheets per instance | `sheets.rs:465`, trigger `private_sheets_insert` (038) | home `EDITED_SHEETS` windows over every sheet of the mastered campaigns; the sheet list's primary-key scan | removed (043); both now read through an index |
+| 64 members plus requesters per campaign | triggers `campaign_members_insert`, `campaign_requests_insert` (012) | sheets per campaign (about 64 × 32); `requests_to_answer` (`home.rs:645-653`) | removed (043); measure in step 3 |
 | 32 retained sheets per custodian per campaign | `sheets.rs:465`, trigger `private_sheets_insert`, departure `domain.rs:229-230, 258-259` | the departure freeze inside one 5 s request (`results.md`, 2026-10-13: about 3 s) | keep; one shared constant (step 4) |
 | 6,144 catalogue entries / unit references | `catalogues/decode.rs:25`, `admission.rs:27` | the typo pass has no comparison cap (CAT-10, 20 ms deadline) | keep; document its measured headroom |
 
-Paged is not bounded: each listing's query plan must use an index for its filter, not a
-primary-key range scan filtered afterwards.
+Paged is not bounded: each listing's query plan uses an index for its filter, not a
+primary-key range scan filtered afterwards; plan tests in `home_sheets_tests.rs` hold the
+edited sheets, the join requests and the three sheet-list variants to it. `requests_to_answer`
+reads all of the account's memberships and sorts the pending requests of its campaigns before the
+limit: measure it in step 3. Checked by `EXPLAIN QUERY PLAN` (2026-12-01), no test needed: the
+directory pages every campaign by primary key with no filter; the roster's members use
+`campaign_members_state_key`; the Master workspace uses `private_sheets_classes`
+(`master.rs:120`); the home's campaigns and own sheets read only the account's memberships and
+sheets (`campaign_members_account`, `private_sheets_custody`).
 
 ## Steps
 
-2. **Bounded listings.** `EXPLAIN QUERY PLAN` for every listing over `campaigns` and
-   `private_sheets` (directory, roster, requests, sheet list `sheets.rs:197`, Master
-   workspace, home blocks); split parameterised filters into indexed variants where the plan
-   is a scan. A test asserts each query's plan (per query, not a global string: `SCAN mine`
-   and `json_each` are legitimate).
-   Done: the edited-sheets side table (`private_sheet_edits`, 043) and the join-request
-   listings (`the_request_listings_read_through_an_index`). Still to do: the directory, the
-   sheet list, the Master workspace and the other home blocks. `requests_to_answer` reads all of
-   the account's memberships and sorts the pending requests of its campaigns before the limit:
-   measure it in step 3.
 3. **Members per campaign.** The cap is removed (043). Measure on a release build, warm and cold
    cache, a scratch database seeded with the triggers dropped (never through production code
    with triggers removed): 1,024 members × 32 sheets of 4 KiB in one campaign plus 32 sheets
