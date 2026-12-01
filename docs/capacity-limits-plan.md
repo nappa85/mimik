@@ -8,7 +8,7 @@ bounds against runaway memory, disk or time; no product caps).
 | Cap | Where | Protects today | Plan |
 | --- | --- | --- | --- |
 | 128 campaigns per instance | `domain.rs:143`, trigger `campaigns_insert` (012) | home events: one query per mastered campaign, `LIMIT 129` (`home.rs:724-744`) | remove after step 1 |
-| 32 campaigns per creator | same | as above | remove, no per-account ceiling (owner, 2026-12-01; step 6) |
+| 32 campaigns per creator | same | as above | removed (043); no per-account ceiling (RR-8a) |
 | 2,048 private sheets per instance | `sheets.rs:465`, trigger `private_sheets_insert` (038) | home `EDITED_SHEETS` windows over every sheet of the mastered campaigns (`home.rs:487-500`); sheet list query plan (`sheets.rs:197`) | remove after steps 1-2 |
 | 64 members plus requesters per campaign | triggers `campaign_members_insert`, `campaign_requests_insert` (012) | sheets per campaign (about 64 × 32); `requests_to_answer` (`home.rs:645-653`) | remove (owner, 2026-12-01: full scope); steps 2-3 |
 | 32 retained sheets per custodian per campaign | `sheets.rs:465`, trigger `private_sheets_insert`, departure `domain.rs:229-230, 258-259` | the departure freeze inside one 5 s request (`results.md`, 2026-10-13: about 3 s) | keep; one shared constant (step 4) |
@@ -38,10 +38,6 @@ primary-key range scan filtered afterwards.
    the trigger by `capacity_bounds_are_safety_only`). Re-measure the release-mode 32-sheet
    departure (`tools/campaign_profile.py`); keep 32 unless 64 leaves at least 40% margin under
    5 s. Record the numbers in `results.md`.
-6. **No per-account ceiling (owner, 2026-12-01).** Accounts exist only by Owner invitation
-   (AUTH-1); one invitee could create campaigns × 32 sheets × 1 MiB, a marginal addition to the
-   already unbounded history, and the Owner can disable the account. Record it in
-   `decisions.md` with RR-8.
 8. **Docs.** `campaigns.md` Limits (removed rows; kept bounds labelled as safety with their
    reason; "migration 012" corrected), `catalogues.md` (headroom of the 6,144 bound),
    `auth-and-sessions.md:88-92` (home bounds), `results.md` (step 4), remove RR-L2 from

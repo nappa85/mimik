@@ -31,6 +31,7 @@ Assisted-sheet IDs are D-B…D-AA and V, U, N, S, P. Project rules (schedule, re
 - **RR-5** (2026-10-19) JavaScript may make sheets interactive: list row actions, typeahead, catalogue picking and live recompute.
 - **RR-7** (2026-10-19) Controls are chosen per field: derived values may later become overridable, and fields (booleans included) may need custom inputs.
 - **RR-8** (2026-10-19) Capacity limits (campaigns, sheets, catalogue entries) are safety-only: generous technical bounds against runaway memory or disk use, far above any real group's needs; no product-level caps.
+- **RR-8a** (2026-12-01) No per-account ceiling on campaigns or sheets: accounts exist only by Owner invitation (AUTH-1) and the Owner can disable one; the only kept bound per campaign is 32 retained sheets per custodian (the departure freeze).
 - **RR-10** (2026-10-19) History is not limited to naming what changed; it may show values.
 
 ## Assisted sheet entry
