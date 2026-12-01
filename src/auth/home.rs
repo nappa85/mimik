@@ -617,12 +617,30 @@ fn own_sheets(
     Ok(map)
 }
 
+/// The account's own pending join requests (through `campaign_requests_account`).
+pub(crate) fn my_requests_sql() -> String {
+    format!(
+        "SELECT c.id,c.title FROM campaign_requests r JOIN campaigns c ON c.id=r.campaign_id
+             WHERE r.account_id=?1 AND r.state='pending' ORDER BY r.campaign_id LIMIT {FETCH}"
+    )
+}
+
+/// The pending requests of every campaign the account masters (through `campaign_requests_pending`).
+pub(crate) fn requests_to_answer_sql() -> String {
+    format!(
+        "SELECT r.campaign_id,c.title,a.display_name
+             FROM campaign_members m
+             JOIN campaign_requests r ON r.campaign_id=m.campaign_id AND r.state='pending'
+             JOIN campaigns c ON c.id=r.campaign_id JOIN accounts a ON a.id=r.account_id
+             WHERE m.account_id=?1 AND m.state='active' AND m.role='master'
+               AND NOT EXISTS(SELECT 1 FROM account_owner o WHERE o.account_id=a.id)
+             ORDER BY r.campaign_id,r.account_id LIMIT {FETCH}"
+    )
+}
+
 fn my_requests(db: &Connection, account: i64) -> Result<Block, AppError> {
     let rows = db
-        .prepare(&format!(
-            "SELECT c.id,c.title FROM campaign_requests r JOIN campaigns c ON c.id=r.campaign_id
-             WHERE r.account_id=?1 AND r.state='pending' ORDER BY r.campaign_id LIMIT {FETCH}"
-        ))?
+        .prepare(&my_requests_sql())?
         .query_map([account], |row| {
             let id: i64 = row.get(0)?;
             Ok(Row::new(
@@ -644,15 +662,7 @@ fn my_requests(db: &Connection, account: i64) -> Result<Block, AppError> {
 
 fn requests_to_answer(db: &Connection, account: i64) -> Result<Block, AppError> {
     let rows = db
-        .prepare(&format!(
-            "SELECT r.campaign_id,c.title,a.display_name
-             FROM campaign_members m
-             JOIN campaign_requests r ON r.campaign_id=m.campaign_id AND r.state='pending'
-             JOIN campaigns c ON c.id=r.campaign_id JOIN accounts a ON a.id=r.account_id
-             WHERE m.account_id=?1 AND m.state='active' AND m.role='master'
-               AND NOT EXISTS(SELECT 1 FROM account_owner o WHERE o.account_id=a.id)
-             ORDER BY r.campaign_id,r.account_id LIMIT {FETCH}"
-        ))?
+        .prepare(&requests_to_answer_sql())?
         .query_map([account], |row| {
             let id: i64 = row.get(0)?;
             let title: String = row.get(1)?;

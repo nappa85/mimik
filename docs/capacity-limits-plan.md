@@ -24,9 +24,11 @@ primary-key range scan filtered afterwards.
    workspace, home blocks); split parameterised filters into indexed variants where the plan
    is a scan. A test asserts each query's plan (per query, not a global string: `SCAN mine`
    and `json_each` are legitimate).
-   The edited-sheets side table (`private_sheet_edits`, migration 043) and the pending-requests
-   index are in place; still to do: the plans of the other listings, including a plan assertion
-   that the roster and `requests_to_answer` use `campaign_requests_pending`.
+   Done: the edited-sheets side table (`private_sheet_edits`, 043) and the join-request
+   listings (`the_request_listings_read_through_an_index`). Still to do: the directory, the
+   sheet list, the Master workspace and the other home blocks. `requests_to_answer` reads all of
+   the account's memberships and sorts the pending requests of its campaigns before the limit:
+   measure it in step 3.
 3. **Members per campaign.** The cap is removed (043). Measure on a release build, warm and cold
    cache, a scratch database seeded with the triggers dropped (never through production code
    with triggers removed): 1,024 members × 32 sheets of 4 KiB in one campaign plus 32 sheets

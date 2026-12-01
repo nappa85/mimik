@@ -4,6 +4,9 @@ use super::{
 use crate::{AppError, Store, auth::RequestAuth, hub::Hint};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
+/// The roster's pending join requests, one page after a cursor (read through `campaign_requests_pending`).
+pub(crate) const ROSTER_REQUESTS: &str = "SELECT r.account_id,a.display_name,r.revision FROM campaign_requests r JOIN accounts a ON a.id=r.account_id WHERE r.campaign_id=?1 AND r.state='pending' AND r.account_id>?2 AND NOT EXISTS(SELECT 1 FROM account_owner o WHERE o.account_id=a.id) ORDER BY r.account_id LIMIT 51";
+
 pub(crate) struct Workspace {
     pub campaigns: Vec<Campaign>,
     pub rulesets: Vec<(String, String)>,
@@ -113,7 +116,7 @@ impl Store {
                 let mut q=tx.prepare("SELECT m.account_id,a.display_name,m.revision,m.role FROM campaign_members m JOIN accounts a ON a.id=m.account_id WHERE m.campaign_id=?1 AND m.state='active' AND m.account_id>?2 AND NOT EXISTS(SELECT 1 FROM account_owner o WHERE o.account_id=a.id) ORDER BY m.account_id LIMIT 51")?;
                 q.query_map(params![id,page.members],|r|Ok(Member{account_id:r.get(0)?,display:r.get(1)?,revision:r.get(2)?,role:r.get(3)?}))?.collect::<Result<Vec<_>,_>>()?};
             let requests=if role=="master"{
-                let mut q=tx.prepare("SELECT r.account_id,a.display_name,r.revision FROM campaign_requests r JOIN accounts a ON a.id=r.account_id WHERE r.campaign_id=?1 AND r.state='pending' AND r.account_id>?2 AND NOT EXISTS(SELECT 1 FROM account_owner o WHERE o.account_id=a.id) ORDER BY r.account_id LIMIT 51")?;
+                let mut q=tx.prepare(ROSTER_REQUESTS)?;
                 q.query_map(params![id,page.requests],|r|Ok(JoinRequest{account_id:r.get(0)?,display:r.get(1)?,revision:r.get(2)?}))?.collect::<Result<Vec<_>,_>>()?}else{Vec::new()};
             let versions=if role.is_empty(){Vec::new()}else{
                 let mut q=tx.prepare("SELECT v.id,v.version,v.definition_id FROM definition_versions v WHERE v.game_id=?1 AND v.edition_id=?2 AND v.id>?3 AND EXISTS(SELECT 1 FROM definition_approvals a WHERE a.version_id=v.id AND a.id=(SELECT max(id) FROM definition_approvals WHERE version_id=v.id) AND NOT EXISTS(SELECT 1 FROM definition_withdrawals w WHERE w.approval_id=a.id)) ORDER BY v.id LIMIT 51")?;

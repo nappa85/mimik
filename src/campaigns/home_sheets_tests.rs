@@ -717,3 +717,61 @@ async fn the_edit_times_follow_every_live_revision() {
         .await
         .unwrap();
 }
+
+/// RR-L2 step 2: the join-request listings never scan `campaign_requests` (resolved requests are
+/// kept forever, so a scan grows with every past request): the roster and the Master's home
+/// read the pending-only index, the account's own requests the account index.
+#[tokio::test]
+async fn the_request_listings_read_through_an_index() {
+    let _locks = lock().await;
+    let setup = world().await;
+    let plans = setup
+        .store
+        .run(|db| {
+            let mut plans = Vec::new();
+            for (name, sql, params) in [
+                (
+                    "roster",
+                    super::super::domain::ROSTER_REQUESTS.to_owned(),
+                    2,
+                ),
+                ("to answer", crate::auth::requests_to_answer_sql(), 1),
+                ("mine", crate::auth::my_requests_sql(), 1),
+            ] {
+                let mut query = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+                let rows = query
+                    .query_map(
+                        rusqlite::params_from_iter(std::iter::repeat_n(1_i64, params)),
+                        |row| row.get::<_, String>(3),
+                    )?
+                    .collect::<Result<Vec<_>, _>>()?;
+                plans.push((name, rows));
+            }
+            Ok(plans)
+        })
+        .await
+        .unwrap();
+    // Each query aliases `campaign_requests` as `r`; the plan must read it by searching the
+    // named index (a SEARCH on the primary key would walk resolved requests too). No
+    // `sqlite_stat1` is ever written (no ANALYZE or `PRAGMA optimize`), so the plan here is the
+    // production plan; adding statistics would make plans data-dependent.
+    for (name, plan) in &plans {
+        let text = plan.join("\n");
+        let index = if *name == "mine" {
+            "campaign_requests_account"
+        } else {
+            "campaign_requests_pending"
+        };
+        assert!(
+            plan.iter()
+                .any(|line| line.starts_with("SEARCH r USING") && line.contains(index)),
+            "{name}: {text}"
+        );
+        assert!(
+            !plan.iter().any(
+                |line| line.starts_with("SCAN r") || line.starts_with("SCAN campaign_requests")
+            ),
+            "{name}: {text}"
+        );
+    }
+}

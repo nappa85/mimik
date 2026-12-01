@@ -7,7 +7,7 @@ mod assistant_live;
 mod errors;
 mod home;
 #[cfg(test)]
-pub(crate) use home::EDITED_SHEETS;
+pub(crate) use home::{EDITED_SHEETS, my_requests_sql, requests_to_answer_sql};
 mod materials;
 pub(crate) mod nav;
 mod persistence;
