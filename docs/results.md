@@ -1081,15 +1081,16 @@ false_confident ≤ 3 of 30). 30 new cases `fc-01`–`fc-30`
 |---|---|---|---|---|
 | Ornith-1.5-9B | 27/2/1 | 24/**5**/1 (`fc-29` hit the 8,192 cap) | 15 s / 461 s | 265 |
 | Qwen3.5-9B | 26/3/1 | 22/**8**/0 | 24 s / 80 s | 422 |
-| Granite 4.2 8B | 28/0/2 | not run yet (cut by the 09:00 stop) | — | — |
+| Granite 4.2 8B | 28/0/2 | 24/**4**/2 (`fc-25`, `fc-26` hit the 8,192 cap) | 79 s / 212 s | 3,183 |
 
-- Under the pre-registered rule, neither Ornith-1.5-9B nor Qwen3.5-9B is confirmed: both
-  exceed 3 false-confident answers. Their dev results are treated as fitted to the dev cases.
+- Under the pre-registered rule, none of the three is confirmed: each exceeds 3
+  false-confident answers. Their dev results are treated as fitted to the dev cases.
 - The expected values were re-checked against the sheet after the run. The errors share one
   pattern: the reply is the amount of the change, not the target after it (`fc-05`
   `sailors*weeks` for `t + sailors*weeks`; `fc-14`, `fc-16`, `fc-30` the bare field; `fc-25`
-  `sailors/3`). Both models fail `fc-05`, `fc-14`, `fc-16`, `fc-25`, `fc-30`.
-- Pending: Granite 4.2 8B thinking on, and the thinking-off references for Ornith and Qwen.
+  `sailors/3`). Ornith and Qwen both fail `fc-05`, `fc-14`, `fc-16`, `fc-25`, `fc-30`; Granite's
+  false-confident answers are `fc-01`, `fc-05`, `fc-16`, `fc-30`.
+- Pending: the thinking-off references for Ornith and Qwen.
 
 ## Assisted interpretation: 2b screen with thinking on (2026-11-30)
 
