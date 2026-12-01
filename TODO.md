@@ -190,7 +190,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   --short`, ASSIST-50) accept the automatic fan with a 75 °C stop. Diagnostic: `LIMIT=90 DUR=300 target/agent-tools/gpu_diag.sh`.
 - 2a module test gaps from the last review (Minor): no browser case for the `requestSubmit`
   constraint failure, the `dropped()` wording, or the queue drop itself after an unreadable 409
-  (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422; `sheet_json::integer` indexes fields directly. No JS linter in CI
+  (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422. No JS linter in CI
   (ASSIST-L17).
 - Replace capacity caps with safety-only limits (RR-L2).
 - Catalogues step 5 for the merged steps 1–3: local-data inventory entries, the D12 CI check

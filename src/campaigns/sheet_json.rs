@@ -357,12 +357,16 @@ fn integer(view: &SheetView, unit: Unit) -> bool {
         return false;
     };
     let fields = &pin.definition().fields;
+    // Checked lookups: a unit out of the pin's range is not an integer, never a panic.
     let control = match unit {
-        Unit::Field(f) => fields[f].control,
-        Unit::Cell { f, p, .. } => super::values::properties(&fields[f])[p].control,
-        _ => return false,
+        Unit::Field(f) => fields.get(f).map(|field| field.control),
+        Unit::Cell { f, p, .. } => fields
+            .get(f)
+            .and_then(|field| super::values::properties(field).get(p))
+            .map(|property| property.control),
+        _ => None,
     };
-    control == crate::definitions::Control::Integer
+    control == Some(crate::definitions::Control::Integer)
 }
 
 /// Adds a shown unit's control text, state, note and actions.
