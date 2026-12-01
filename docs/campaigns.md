@@ -218,15 +218,13 @@ read private tables. Moving them in needs an explicit migration policy.
 
 ## Limits
 
-Enforced in both Rust and SQL triggers (migration 012), as of now:
+Limits are safety bounds only (RR-8): campaigns, members, requesters and sheets have no count
+limit, per instance or per account. The one count bound, enforced in Rust and in the
+`private_sheets_insert` trigger (migration 043), is:
 
 | Resource | Limit |
 | --- | --- |
-| Campaigns per instance | 128 |
-| Campaigns created per account | 32 |
-| Distinct members plus requesters per campaign | 64 |
-| Retained sheets per custodian per campaign (frozen included) | 32 |
-| Private sheets per instance | 2,048 |
+| Retained sheets per custodian per campaign (frozen included; a departure freezes them in one request) | 32 (`RETAINED_PER_CUSTODIAN`) |
 | Stored snapshot | 1 MiB (1,048,576 bytes), canonical |
 | Sheet name / notes | 100 / 20,000 characters |
 | Directory, roster, requests, versions, sheet lists, Master workspace sections, history | 50 per page, independent cursors, Next only when another row exists |
@@ -240,5 +238,4 @@ Definition-side bounds (256 fields, 32 groups, text 8,000 and multiline 20,000
 characters) are in the definitions docs. A 32-sheet near-1 MiB departure measured about
 3 s, within the 5 s timeout (see `results.md`).
 
-The caps limit counts, not storage: history grows without a retention limit. They are
-due to become safety-only limits (see limitations).
+The bound limits counts, not storage: history grows without a retention limit.

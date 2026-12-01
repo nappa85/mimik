@@ -85,13 +85,13 @@ logo-only header. On sheet pages `sheet-assist.js` holds back form submissions w
 and a panel of what is **new**. Every section is its own query of at most 11 rows (10 shown,
 a note and a link to the full list when there are more) inside one read transaction that
 rechecks the session before and after. Each query is bounded by an index or an explicit
-window: `private_sheet_history (sheet_id, revision, occurred_at)` (migration 040, covering: the
-edit time sits after the snapshot in the row) with `private_sheets_classes` and the
-`master_sheet_seen` primary key (at most 2,048 sheets exist across all campaigns),
+window: `private_sheet_edits (campaign_id, edited_at, sheet_id)` (migration 043: each
+sheet's live edit time, four rows read per campaign the account runs) with the sheets and the
+`master_sheet_seen` primary key by key,
 `account_events (action, occurred_at)`, `campaign_events (target_id, occurred_at)`
 and `(campaign_id, occurred_at)` (one query per campaign the account runs, each limited), `source_suggestion_reports (imported_at)`, `source_pages (source_id, complete,
 pdf_page)`, `account_credentials` (partial, active rows) and `campaign_requests (account_id,
-state)`. "Open" suggestions (neither dismissed nor applied) cannot be indexed, so that block
+state)` and its pending rows per campaign. "Open" suggestions (neither dismissed nor applied) cannot be indexed, so that block
 looks at the newest 1,000 suggestions only and says when older ones may exist. The Owner's
 home reads Owner tables only (no campaign table), through the Owner admission; a player's home
 reads campaign tables only (no Owner table), through the request admission. The one

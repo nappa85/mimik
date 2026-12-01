@@ -206,7 +206,7 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
 - **CAT-L14** [catalogues] Append-only catalogues grow forever: a mistaken entry can only be retired, and history pages show today's description for an old key.
 - **CAT-L15** [catalogues] `verify-catalogues` cost grows with history (about 8.4 s for 13 versions of up to 6,144 entries).
 - **CAT-L17** [catalogues] Publication certifies references, not text: unreviewed raw text can be garbled (the badge says so), and a description cannot cite part of a unit.
-- **RR-L2** [limits] Capacity caps are still product caps (RR-8): 128 campaigns, 32 per creator, 64 members, 2,048 sheets, 32 per custodian (`src/campaigns/`, migration 012), 6,144 catalogue entries (D5; the user deferred raising these until the POC works). Replace with safety-only bounds and re-measure the departure freeze against the 5 s timeout.
+- **RR-L2** [limits] The move to safety-only bounds (RR-8) is in progress (`docs/capacity-limits-plan.md`): the product caps are removed (migration 043); the per-campaign page costs at 1,024 members and the departure freeze are not yet re-measured, and not every listing's query plan is asserted.
 
 ## Campaigns and accounts
 
