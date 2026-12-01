@@ -118,6 +118,13 @@ fn a_populated_database_keeps_every_sheet_and_history_byte_and_gets_player_sheet
             assert_eq!(violations(db), violations_before, "no new foreign key violation");
             let seen: i64 = db.query_row("SELECT count(*) FROM master_sheet_seen", [], |r| r.get(0))?;
             assert_eq!(seen, 0, "no mark is manufactured");
+            // Migration 043 backfills the live revision's edit time from the history.
+            let edit: (i64, i64, i64, i64, i64) = db.query_row(
+                "SELECT sheet_id,campaign_id,is_npc,revision,edited_at FROM private_sheet_edits",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )?;
+            assert_eq!(edit, (1, 1, 0, 1, 100));
             Ok(())
         })
         .unwrap();

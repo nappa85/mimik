@@ -2285,8 +2285,12 @@ async fn capacity_accounts(store: &Store) -> Vec<RequestAuth> {
     accounts
 }
 
+/// RR-L2: capacity bounds are safety-only (RR-8). The removed product caps admit what they
+/// refused (a 64th requester, a 2,049th sheet, a creator's 33rd and the instance's 129th
+/// campaign); the retained-sheets bound (32 per custodian per campaign) still refuses, in SQL as
+/// well as in Rust, and `RETAINED_PER_CUSTODIAN` is the number the trigger holds.
 #[tokio::test]
-async fn distinct_64_reservations_and_global_private_sheet_cap_are_enforced() {
+async fn capacity_bounds_are_safety_only() {
     let _auth_lock = crate::auth::test_resource_lock().await;
     let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
     let (_dir, store, auth, _clock) = fixture().await;
@@ -2301,16 +2305,11 @@ async fn distinct_64_reservations_and_global_private_sheet_cap_are_enforced() {
         )
         .await
         .unwrap();
-    for account in extra.iter().take(63) {
+    // 64 requesters plus the Master: the 64th request was refused before.
+    for account in &extra {
         store.request_join(account.clone(), campaign).await.unwrap();
     }
-    assert!(
-        store
-            .request_join(extra[63].clone(), campaign)
-            .await
-            .is_err()
-    );
-    for (offset, account) in extra.iter().take(63).enumerate() {
+    for offset in 0..extra.len() {
         store
             .decide_join(
                 auth[1].clone(),
@@ -2321,15 +2320,8 @@ async fn distinct_64_reservations_and_global_private_sheet_cap_are_enforced() {
             )
             .await
             .unwrap();
-        assert_eq!(
-            store
-                .campaign_detail(account.clone(), campaign, 0)
-                .await
-                .unwrap()
-                .role,
-            "player"
-        );
     }
+    // 64 custodians × 32 sheets = 2,048, written straight through the SQL write path.
     for (offset, account) in std::iter::once(&auth[1])
         .chain(extra.iter().take(63))
         .enumerate()
@@ -2351,31 +2343,75 @@ async fn distinct_64_reservations_and_global_private_sheet_cap_are_enforced() {
             .await
             .unwrap();
     }
-    let second = store
-        .create_campaign(
-            auth[1].clone(),
-            "Global limit".into(),
-            "synthetic-game".into(),
-            "first".into(),
-        )
+    // The 2,049th sheet (the 64th requester's first) is admitted.
+    let last = extra[63].clone();
+    store
+        .run_campaign(last.clone(), move |db| {
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let mut snapshot = sheet(campaign, last.account_id());
+            snapshot.sheet_id = 2049;
+            let pin = admitted(&tx, &mut snapshot);
+            snapshots::write(&tx, &last, snapshot, "create", Some(&pin))?;
+            tx.commit()?;
+            Ok(())
+        })
         .await
         .unwrap();
-    let account = auth[1].clone();
+    assert_private_counts(&store, 2049).await;
+    // A 33rd sheet of one custodian in one campaign is refused by the SQL trigger.
+    let master = auth[1].clone();
+    let refused = store
+        .run_campaign(master.clone(), move |db| {
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let mut snapshot = sheet(campaign, master.account_id());
+            snapshot.sheet_id = 2050;
+            let pin = admitted(&tx, &mut snapshot);
+            snapshots::write(&tx, &master, snapshot, "create", Some(&pin))?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await;
+    let message = format!("{:?}", refused.expect_err("a 33rd retained sheet"));
+    assert!(message.contains("invalid private creation"), "{message}");
+    assert_private_counts(&store, 2049).await;
+    assert_trigger_holds_the_retained_bound(&store).await;
+    // One creator makes 129 more campaigns: past 32 per creator and 128 per instance.
+    create_many_campaigns(&store, &auth[1], 129).await;
+}
+
+/// The retained-sheets count in `private_sheets_insert` is [`super::RETAINED_PER_CUSTODIAN`].
+async fn assert_trigger_holds_the_retained_bound(store: &Store) {
+    let trigger: String = store
+        .run(|db| {
+            Ok(db.query_row(
+                "SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='private_sheets_insert'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
     assert!(
-        store
-            .run_campaign(account.clone(), move |db| {
-                let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-                let mut snapshot = sheet(second, account.account_id());
-                snapshot.sheet_id = 2049;
-                let pin = admitted(&tx, &mut snapshot);
-                snapshots::write(&tx, &account, snapshot, "create", Some(&pin))?;
-                tx.commit()?;
-                Ok(())
-            })
-            .await
-            .is_err()
+        trigger.contains(&format!(
+            "custodian_id=NEW.custodian_id)>={}",
+            super::RETAINED_PER_CUSTODIAN
+        )),
+        "{trigger}"
     );
-    assert_private_counts(&store, 2048).await;
+}
+
+async fn create_many_campaigns(store: &Store, creator: &RequestAuth, count: usize) {
+    for index in 0..count {
+        store
+            .create_campaign(
+                creator.clone(),
+                format!("More {index}"),
+                "synthetic-game".into(),
+                "first".into(),
+            )
+            .await
+            .unwrap();
+    }
 }
 
 #[tokio::test]

@@ -583,23 +583,25 @@ async fn only_a_master_home_reads_the_sheet_tables() {
         }
     };
     let player = read(2, false).await;
-    for table in ["master_sheet_seen", "private_sheet_history"] {
+    for table in [
+        "master_sheet_seen",
+        "private_sheet_history",
+        "private_sheet_edits",
+    ] {
         assert!(!player.iter().any(|t| t == table), "{table}: {player:?}");
     }
     let owner = read(0, true).await;
     for table in [
         "master_sheet_seen",
         "private_sheet_history",
+        "private_sheet_edits",
         "private_sheets",
     ] {
         assert!(!owner.iter().any(|t| t == table), "{table}: {owner:?}");
     }
     let master = read(1, false).await;
-    for table in [
-        "master_sheet_seen",
-        "private_sheet_history",
-        "private_sheets",
-    ] {
+    // The edit times come from `private_sheet_edits` (migration 043), not the history.
+    for table in ["master_sheet_seen", "private_sheet_edits", "private_sheets"] {
         assert!(master.iter().any(|t| t == table), "{table}: {master:?}");
     }
 }
@@ -618,8 +620,8 @@ async fn the_name_read_is_guarded_and_falls_back() {
     assert_eq!(names[&999], "(name unavailable)");
 }
 
-/// The statement reaches the sheets through the class index and the edit time through the
-/// covering history index, and scans neither table.
+/// The statement reads each campaign's newest edits through the edit-time index and the sheets
+/// by primary key, and scans no table.
 #[tokio::test]
 async fn the_home_query_never_scans_the_sheet_or_history_tables() {
     let _locks = lock().await;
@@ -651,17 +653,67 @@ async fn the_home_query_never_scans_the_sheet_or_history_tables() {
         .await
         .unwrap();
     let text = plan.join("\n");
-    assert!(text.contains("private_sheets_classes"), "{text}");
-    assert!(
-        text.contains("USING COVERING INDEX private_sheet_history_time"),
-        "{text}"
-    );
+    // Each campaign's newest four come from the edit-time index; the sheets themselves are
+    // read by primary key only, never scanned.
+    assert!(text.contains("private_sheet_edits_campaign"), "{text}");
     for line in &plan {
-        for alias in ["s", "h"] {
+        for alias in ["s", "e", "f", "c", "a"] {
             assert!(
                 line != &format!("SCAN {alias}") && !line.starts_with(&format!("SCAN {alias} ")),
                 "{text}"
             );
         }
     }
+}
+
+/// Migration 043: every sheet's row in `private_sheet_edits` is its live revision's history row
+/// (creates and edits alike), and the table refuses a direct delete or a backward update.
+#[tokio::test]
+async fn the_edit_times_follow_every_live_revision() {
+    let _locks = lock().await;
+    let (setup, clock) = world_with_clock().await;
+    for index in 1..=3 {
+        at(&clock, 100 + index);
+        create_named(
+            &setup,
+            1,
+            setup.campaign,
+            &format!("Sheet {index}"),
+            index == 2,
+        )
+        .await;
+    }
+    two_revisions(&setup).await;
+    setup
+        .store
+        .run(|db| {
+            let mismatched: i64 = db.query_row(
+                "SELECT count(*) FROM private_sheets s
+                 LEFT JOIN private_sheet_edits e ON e.sheet_id=s.id
+                 LEFT JOIN private_sheet_history h ON h.sheet_id=s.id AND h.revision=s.revision
+                 WHERE e.sheet_id IS NULL OR e.revision IS NOT s.revision
+                  OR e.edited_at IS NOT h.occurred_at OR e.campaign_id IS NOT s.campaign_id
+                  OR e.is_npc IS NOT s.is_npc",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(mismatched, 0);
+            let moved: i64 = db.query_row(
+                "SELECT count(*) FROM private_sheet_edits WHERE revision>1",
+                [],
+                |r| r.get(0),
+            )?;
+            assert!(moved > 0, "an edit moved its sheet's row");
+            assert!(db.execute("DELETE FROM private_sheet_edits", []).is_err());
+            assert!(
+                db.execute(
+                    "UPDATE private_sheet_edits SET revision=revision-1 WHERE revision>1",
+                    []
+                )
+                .is_err()
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
 }

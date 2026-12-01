@@ -138,9 +138,6 @@ impl Store {
             let tx=db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             auth.recheck(&tx)?;
             let id:i64=tx.query_row("SELECT coalesce(max(id),0) FROM campaigns",[],|r|r.get(0))?;
-            let total:i64=tx.query_row("SELECT count(*) FROM campaigns",[],|r|r.get(0))?;
-            let created:i64=tx.query_row("SELECT count(*) FROM campaigns WHERE creator_id=?1",[auth.account_id()],|r|r.get(0))?;
-            if total>=128 || created>=32{return Err(AppError::Invalid("Campaign creation capacity reached."));}
             let id=id.checked_add(1).ok_or(AppError::Conflict)?;
             tx.execute("INSERT INTO campaigns(id,creator_id,game_id,edition_id,title,revision) VALUES(?1,?2,?3,?4,?5,1)",params![id,auth.account_id(),game,edition,title])?;
             tx.execute("INSERT INTO campaign_members VALUES(?1,?2,1,'active','master')",params![id,auth.account_id()])?;
@@ -226,8 +223,8 @@ impl Store {
         let (raw,permit)=self.run_bounded_auth(move|db|{
             let tx=db.transaction()?;preflight.recheck(&tx)?;
             if target!=preflight.account_id(){master(&tx,id,&preflight)?;}
-            let versions={let mut q=tx.prepare("SELECT DISTINCT json_extract(pin,'$.version_id') FROM private_sheets WHERE campaign_id=?1 AND custodian_id=?2 AND state='active' AND kind='runtime' LIMIT 33")?;q.query_map(params![id,target],|r|r.get::<_,i64>(0))?.collect::<Result<Vec<_>,_>>()?};
-            if versions.len()>32{return Err(AppError::Invalid("Private sheet capacity corruption."));}
+            let versions={let mut q=tx.prepare("SELECT DISTINCT json_extract(pin,'$.version_id') FROM private_sheets WHERE campaign_id=?1 AND custodian_id=?2 AND state='active' AND kind='runtime' LIMIT ?3")?;q.query_map(params![id,target,super::RETAINED_PER_CUSTODIAN+1],|r|r.get::<_,i64>(0))?.collect::<Result<Vec<_>,_>>()?};
+            if i64::try_from(versions.len()).unwrap_or(i64::MAX)>super::RETAINED_PER_CUSTODIAN{return Err(AppError::Invalid("Private sheet capacity corruption."));}
             let raw=versions.into_iter().map(|version|crate::definitions::private_pin::load(&tx,version)).collect::<Result<Vec<_>,_>>()?;
             preflight.recheck(&tx)?;tx.commit()?;Ok((raw,permit))
         }).await?;
@@ -255,8 +252,8 @@ impl Store {
             if target!=auth.account_id(){master(&tx,id,&auth)?;let target_role:Option<String>=tx.query_row("SELECT role FROM campaign_members WHERE campaign_id=?1 AND account_id=?2 AND state='active'",params![id,target],|r|r.get(0)).optional()?;if target_role.as_deref()!=Some("player"){return Err(AppError::NotFound);}}
             let next=revision.checked_add(1).ok_or(AppError::Conflict)?;
             if tx.execute("UPDATE campaign_members SET revision=?4,state='inactive' WHERE campaign_id=?1 AND account_id=?2 AND revision=?3 AND state='active'",params![id,target,revision,next])?!=1{return Err(AppError::Conflict);}
-            let ids={let mut q=tx.prepare("SELECT id FROM private_sheets WHERE campaign_id=?1 AND custodian_id=?2 AND state='active' ORDER BY id LIMIT 33")?;q.query_map(params![id,target],|r|r.get::<_,i64>(0))?.collect::<Result<Vec<_>,_>>()?};
-            if ids.len()>32{return Err(AppError::Invalid("Corrupt private sheet capacity."));}
+            let ids={let mut q=tx.prepare("SELECT id FROM private_sheets WHERE campaign_id=?1 AND custodian_id=?2 AND state='active' ORDER BY id LIMIT ?3")?;q.query_map(params![id,target,super::RETAINED_PER_CUSTODIAN+1],|r|r.get::<_,i64>(0))?.collect::<Result<Vec<_>,_>>()?};
+            if i64::try_from(ids.len()).unwrap_or(i64::MAX)>super::RETAINED_PER_CUSTODIAN{return Err(AppError::Invalid("Corrupt private sheet capacity."));}
             // Every freeze hint is published only after the whole transaction commits.
             let mut hints=vec![Hint::Role{campaign:id,account:target}];
             for sheet in ids {

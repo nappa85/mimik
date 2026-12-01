@@ -7,10 +7,10 @@ use std::{
 };
 
 /// Current database schema version; migration `N` sets `PRAGMA user_version=N`.
-pub const SCHEMA_VERSION: i64 = 42;
+pub const SCHEMA_VERSION: i64 = 43;
 
 /// Contiguous migrations in application order: index `N-1` holds migration `N`.
-const MIGRATIONS: [&str; 42] = [
+const MIGRATIONS: [&str; 43] = [
     include_str!("../migrations/001_characters.sql"),
     include_str!("../migrations/002_mork_borg.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -53,6 +53,7 @@ const MIGRATIONS: [&str; 42] = [
     include_str!("../migrations/040_home_sheet_times.sql"),
     include_str!("../migrations/041_reviewer_settings.sql"),
     include_str!("../migrations/042_source_review_jobs.sql"),
+    include_str!("../migrations/043_safety_limits.sql"),
 ];
 
 #[derive(Clone)]

@@ -88,6 +88,11 @@ fn event(
     Ok(())
 }
 
+/// Retained private sheets per custodian per campaign, frozen included: the one safety bound on
+/// sheet counts (RR-8). A departure freezes them all inside one request (`results.md`, departure
+/// freeze cost). Migration 043's `private_sheets_insert` holds the same number (checked by test).
+pub(crate) const RETAINED_PER_CUSTODIAN: i64 = 32;
+
 pub(crate) fn name_notes(name: &str, notes: &str) -> Result<String, AppError> {
     let name = name.trim();
     if name.is_empty()

@@ -51,6 +51,8 @@ fn remove_empty_accounts(db: &rusqlite::Connection) {
         "account_web_events",
         // Change notes (schema 20) reference history; children first.
         "private_sheet_notes",
+        // Edit times (schema 43) reference the sheets and their history.
+        "private_sheet_edits",
         "private_sheet_history",
         "private_sheets",
         "campaign_events",

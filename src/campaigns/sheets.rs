@@ -460,9 +460,8 @@ impl Store {
                 return Err(AppError::Invalid("Capability unavailable: a sheet is created only on an approved runtime definition."));
             }
             if create {
-                let total:i64=tx.query_row("SELECT count(*) FROM private_sheets",[],|r|r.get(0))?;
                 let retained:i64=tx.query_row("SELECT count(*) FROM private_sheets WHERE campaign_id=?1 AND custodian_id=?2",params![view.snapshot.campaign_id,view.snapshot.custodian_id],|r|r.get(0))?;
-                if total>=2048 || retained>=32{return Err(AppError::Invalid("Private sheet retained capacity reached; frozen sheets remain retained."));}
+                if retained>=super::RETAINED_PER_CUSTODIAN{return Err(AppError::Invalid("Private sheet retained capacity reached; frozen sheets remain retained."));}
                 let max:i64=tx.query_row("SELECT coalesce(max(id),0) FROM private_sheets",[],|r|r.get(0))?;
                 view.snapshot.sheet_id=max.checked_add(1).ok_or(AppError::Conflict)?;
             }

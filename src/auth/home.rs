@@ -478,26 +478,26 @@ fn player_campaigns(
 }
 
 /// The latest edited sheets of the campaigns `?1` currently runs, at most three per campaign
-/// (`total` says whether there are more) and eleven in all, newest live revision first. The
-/// edit time comes from the covering index `private_sheet_history_time` (`INDEXED BY`: the
-/// planner prefers the primary key, which would read the row and its snapshot's overflow
-/// pages); `is_npc` and the other early columns are read through `private_sheets_classes`
-/// (`s.is_npc IN (0,1)` makes the planner choose it over the custody index). The snapshot is
-/// never selected here.
+/// (`total`, at most four, says whether there are more) and eleven in all, newest live revision
+/// first. Each campaign's newest four are read from `private_sheet_edits (campaign_id,
+/// edited_at)` (migration 043), so the cost grows with the campaigns run, not their sheets;
+/// that table also carries `is_npc`, which sits after the snapshot in `private_sheets`. The
+/// sheet's `state` and custodian come before the snapshot; the snapshot is never read.
 pub(crate) const EDITED_SHEETS: &str = "WITH mine AS (
   SELECT campaign_id FROM campaign_members WHERE account_id=?1 AND role='master' AND state='active'),
- ranked AS (
-  SELECT s.id AS id,s.campaign_id AS campaign_id,s.custodian_id AS custodian_id,s.is_npc AS is_npc,
-   s.state AS state,s.revision AS revision,h.occurred_at AS occurred_at,m.seen_revision AS seen,
-   row_number() OVER (PARTITION BY s.campaign_id ORDER BY h.occurred_at DESC,s.id DESC) AS n,
-   count(*) OVER (PARTITION BY s.campaign_id) AS total
-  FROM mine
-  JOIN private_sheets s ON s.campaign_id=mine.campaign_id AND s.is_npc IN (0,1)
-  JOIN private_sheet_history h INDEXED BY private_sheet_history_time ON h.sheet_id=s.id AND h.revision=s.revision
-  LEFT JOIN master_sheet_seen m ON m.master_id=?1 AND m.sheet_id=s.id)
- SELECT r.id,r.campaign_id,c.title,a.display_name,r.state,r.revision,r.occurred_at,r.seen,r.is_npc,r.total
- FROM ranked r JOIN campaigns c ON c.id=r.campaign_id JOIN accounts a ON a.id=r.custodian_id
- WHERE r.n<=3 ORDER BY r.occurred_at DESC,r.id DESC LIMIT 11";
+ picked AS (
+  SELECT e.sheet_id AS id,e.campaign_id AS campaign_id,e.is_npc AS is_npc,e.revision AS revision,
+   e.edited_at AS occurred_at,
+   row_number() OVER (PARTITION BY e.campaign_id ORDER BY e.edited_at DESC,e.sheet_id DESC) AS n,
+   count(*) OVER (PARTITION BY e.campaign_id) AS total
+  FROM mine JOIN private_sheet_edits e ON e.sheet_id IN (
+   SELECT f.sheet_id FROM private_sheet_edits f WHERE f.campaign_id=mine.campaign_id
+   ORDER BY f.edited_at DESC,f.sheet_id DESC LIMIT 4))
+ SELECT p.id,p.campaign_id,c.title,a.display_name,s.state,p.revision,p.occurred_at,m.seen_revision,p.is_npc,p.total
+ FROM picked p JOIN private_sheets s ON s.id=p.id JOIN campaigns c ON c.id=p.campaign_id
+ JOIN accounts a ON a.id=s.custodian_id
+ LEFT JOIN master_sheet_seen m ON m.master_id=?1 AND m.sheet_id=p.id
+ WHERE p.n<=3 ORDER BY p.occurred_at DESC,p.id DESC LIMIT 11";
 
 /// The Master's block of the latest edited sheets: every recent edit with this Master's badge,
 /// whatever the home's mark says. The names are read only for the rows shown.
