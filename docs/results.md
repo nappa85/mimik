@@ -1581,8 +1581,12 @@ decides.**
   RSS about 40 MiB at every size. Release workload at 32 sheets: freeze 3,051 ms,
   failed-departure rollback 2,948 ms, peak 86,012 KiB (including fixture setup), under the
   5 s / 128 MiB targets.
-- **Conclusion:** 32 sheets per custodian per campaign leaves about 2 s of margin under the
-  5 s request timeout. Time and storage grow linearly, so a higher safety limit needs the
+- **Re-measured 2026-12-01** (RR-L2 step 4; release lib test in the `mimik-ci` container, 12
+  CPUs, 3 samples via `tools/campaign_profile.py`): freeze 2,097 / 2,116 / 2,135 ms, rollback
+  2,007 / 2,019 / 2,108 ms, whole-child peak 100,860 to 108,932 KiB.
+- **Conclusion:** 32 sheets per custodian per campaign leaves about 2.9 s of margin under the
+  5 s request timeout. 64 would take about 4.2 s (linear growth), a 16 % margin, below the 40 %
+  the plan required to raise the bound, so it stays at 32. Time and storage grow linearly, so a higher safety limit needs the
   freeze re-measured or moved out of the request. See [campaigns.md](campaigns.md).
 - **Limitations:** shared-host observations, not bounds; one sample of the release test.
 

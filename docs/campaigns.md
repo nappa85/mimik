@@ -236,6 +236,6 @@ limit, per instance or per account. The one count bound, enforced in Rust and in
 
 Definition-side bounds (256 fields, 32 groups, text 8,000 and multiline 20,000
 characters) are in the definitions docs. A 32-sheet near-1 MiB departure measured about
-3 s, within the 5 s timeout (see `results.md`).
+2.1 s (2026-12-01), within the 5 s timeout; 64 would leave too little margin (see `results.md`).
 
 The bound limits counts, not storage: history grows without a retention limit.
