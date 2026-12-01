@@ -5,7 +5,8 @@
     <input type="hidden" name="revision" value="{{ character.input.revision }}">
     <input type="hidden" name="system_id" value="{{ character.input.system_id }}">
     <input type="hidden" name="edition" value="{{ character.input.edition }}">
-    <label for="name">Character name</label><input id="name" name="name" value="{{ character.input.name }}" required maxlength="100">
+    <label for="name">Character name</label>{% if character.input.name.contains('\n') %}<textarea id="name" name="name" rows="2" required maxlength="100">
+{{ character.input.name }}</textarea>{% else %}<input id="name" name="name" value="{{ character.input.name }}" required maxlength="100">{% endif %}
     <label for="notes">Notes</label><textarea id="notes" name="notes" rows="12" maxlength="20000">
 {{ character.input.notes }}</textarea>
     <button type="submit">Save changes</button><span class="htmx-indicator">Saving…</span>

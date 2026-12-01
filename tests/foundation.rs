@@ -325,3 +325,50 @@ async fn legacy_editor_crlf_notes_at_the_limit_are_stored_as_lf() {
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(store.get(1).await.unwrap().input.notes, notes);
 }
+
+/// ASSIST-L13: a legacy character name holding a line break (the name refuses only empty and
+/// over-long values) is shown in a textarea, so the next save keeps the break.
+#[tokio::test]
+async fn legacy_editor_name_keeps_a_line_break() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("test.sqlite3")).unwrap();
+    let router = app(store.clone());
+    let mut record = input();
+    record.name = "Two\nlines".into();
+    store.create(record).await.unwrap();
+    let get = Request::builder()
+        .uri("/characters/1")
+        .header("host", "127.0.0.1:3000")
+        .body(Body::empty())
+        .unwrap();
+    let response = router.clone().oneshot(get).await.unwrap();
+    let page = String::from_utf8(
+        to_bytes(response.into_body(), 1_000_000)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    let name: String = scraper::Html::parse_document(&page)
+        .select(&scraper::Selector::parse("textarea[name=name]").unwrap())
+        .next()
+        .unwrap_or_else(|| panic!("no name textarea: {page}"))
+        .text()
+        .collect();
+    assert_eq!(name, "Two\nlines");
+    // The textarea posts CR LF; the name is stored with LF.
+    let form = serde_urlencoded::to_string([
+        ("name", "Two\r\nlines"),
+        ("system_id", "dnd"),
+        ("edition", "Example edition"),
+        ("notes", ""),
+        ("revision", "1"),
+    ])
+    .unwrap();
+    let response = router
+        .oneshot(post("/characters/1", &form, false))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(store.get(1).await.unwrap().input.name, "Two\nlines");
+}

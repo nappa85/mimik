@@ -25,6 +25,8 @@ use serde::Deserialize;
 
 #[derive(Clone, Default, Deserialize)]
 pub struct CharacterInput {
+    // A name holding a line break is edited in a textarea, which posts CR LF (ASSIST-L13).
+    #[serde(deserialize_with = "crate::form_text::lf")]
     pub name: String,
     pub system_id: String,
     pub edition: String,
