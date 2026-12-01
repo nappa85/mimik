@@ -1520,3 +1520,35 @@ async fn a_refused_cell_entry_with_a_line_break_keeps_it() {
         .unwrap_or_else(|| panic!("no textarea for the cell: {refused}"));
     assert_eq!(cell.text().collect::<String>(), "\n1\n2");
 }
+
+/// ASSIST-L13: a sheet Name holding a line break (the Name refuses only NUL) is shown in a
+/// textarea on the unit form and on a refused full form, so a later save keeps the break.
+#[tokio::test]
+async fn a_name_with_a_line_break_keeps_it() {
+    let _auth_lock = crate::auth::test_resource_lock().await;
+    let _runtime_lock = crate::definitions::TEST_RESOURCE_LOCK.lock().await;
+    let setup = setup(&assist()).await;
+    // A refused full form (a quantity holding a break) echoes the Name in a textarea.
+    let rows = [item("", "Axe", "1\n2")];
+    let refused_form = form(0, &[("name", "Two\nlines")], &rows);
+    let (status, refused) = setup.post(&create_path(&setup), refused_form).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    let page_html = scraper::Html::parse_document(&refused);
+    let name = page_html
+        .select(&scraper::Selector::parse("textarea[name=\"name\"]").unwrap())
+        .next()
+        .unwrap_or_else(|| panic!("no Name textarea: {refused}"));
+    assert_eq!(name.text().collect::<String>(), "Two\nlines");
+    // Saved, the unit form shows it in a textarea and posts it unaltered.
+    three_rows(&setup).await;
+    let html = page(&setup).await;
+    let (action, pairs) = unit_form(&html, "meta-name", Some("Two\nlines"));
+    assert_eq!(setup.post(&action, pairs).await.0, StatusCode::SEE_OTHER);
+    let html = page(&setup).await;
+    assert!(html.contains("<textarea id=\"meta-name\""), "{html}");
+    let (_, pairs) = unit_form(&html, "meta-name", None);
+    assert_eq!(
+        pairs.iter().find(|(k, _)| k == "value").unwrap().1,
+        "Two\nlines"
+    );
+}

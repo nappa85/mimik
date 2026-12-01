@@ -156,9 +156,11 @@ function clearAlert(unit) {
 }
 
 /** An integer control: the page marks an empty one unknown with `placeholder="?"` and the
- * hidden "Unknown value" hint. */
+ * hidden "Unknown value" hint. An entry holding a line break is shown in a textarea, integer
+ * or not (ASSIST-L13); only integer controls have no `maxlength`. */
 function integer(control) {
-  return control instanceof HTMLInputElement && !control.hasAttribute('maxlength');
+  return (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)
+    && !control.hasAttribute('maxlength');
 }
 
 function describe(unit, ids) {
