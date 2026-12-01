@@ -1090,7 +1090,28 @@ false_confident ≤ 3 of 30). 30 new cases `fc-01`–`fc-30`
   `sailors*weeks` for `t + sailors*weeks`; `fc-14`, `fc-16`, `fc-30` the bare field; `fc-25`
   `sailors/3`). Ornith and Qwen both fail `fc-05`, `fc-14`, `fc-16`, `fc-25`, `fc-30`; Granite's
   false-confident answers are `fc-01`, `fc-05`, `fc-16`, `fc-30`.
-- Pending: the thinking-off references for Ornith and Qwen.
+- Thinking-off references on the fresh cases (no bar): Ornith-1.5-9B 14/12/4 (dev 24/4/2),
+  Qwen3.5-9B 22/8/0 (dev 25/4/1), both about 6 s p50. Thinking on adds 10 correct answers for Ornith and
+  none for Qwen here.
+
+## Field references: arm D53x on the dev cases (2026-12-01)
+
+Prototype tier, exploratory. D53x is D53 plus two examples on the lighthouse sheet of the
+other examples, one "per each" and one paying versus buying (`tools/assist_eval.py`,
+`v2-ids-53x`). Written after the fresh-case failures of experiment 6, so it is fitted to that
+pattern. Same 30 `fr-*` dev cases and settings as the 2026-11-06 ledgers, one run per arm. Runs:
+`…/fieldref/runs/*-d53x-{off,think}-dev-20261130`.
+
+| Model | Thinking | D53 (dev, 2026-11-06) | D53x (dev) | Latency p50 / max |
+|---|---|---|---|---|
+| Ornith-1.5-9B | off | 24/4/2 | 27/2/1 | 5 s / 10 s |
+| Qwen3.5-9B | off | 25/4/1 | 28/1/1 | 7 s / 10 s |
+| Ornith-1.5-9B | on | 27/2/1 | 28/1/1 | 12 s / 27 s |
+| Qwen3.5-9B | on | 26/3/1 | 27/1/2 (`fr-16` hit the 8,192 cap) | 24 s / 465 s |
+
+- With thinking off, both models gain 3 correct answers and drop 2 or 3 false-confident ones on
+  the dev cases; with thinking on, the change is within one case. Dev cases are not evidence
+  of generalisation; the D53x arms on the fresh cases are the check.
 
 ## Assisted interpretation: 2b screen with thinking on (2026-11-30)
 
