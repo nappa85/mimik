@@ -1110,8 +1110,24 @@ pattern. Same 30 `fr-*` dev cases and settings as the 2026-11-06 ledgers, one ru
 | Qwen3.5-9B | on | 26/3/1 | 27/1/2 (`fr-16` hit the 8,192 cap) | 24 s / 465 s |
 
 - With thinking off, both models gain 3 correct answers and drop 2 or 3 false-confident ones on
-  the dev cases; with thinking on, the change is within one case. Dev cases are not evidence
-  of generalisation; the D53x arms on the fresh cases are the check.
+  the dev cases; with thinking on, the change is within one case.
+
+On the experiment-6 fresh cases (`…/*-d53x-{off,think}-fresh-20261201`), against D53 there:
+
+| Model | Thinking | D53 (fresh) | D53x (fresh) | Latency p50 / max |
+|---|---|---|---|---|
+| Ornith-1.5-9B | off | 14/12/4 | 19/7/4 | 5 s / 9 s |
+| Qwen3.5-9B | off | 22/8/0 | 22/8/0 | 5 s / 13 s |
+| Ornith-1.5-9B | on | 24/5/1 | **28/2/0** | 14 s / 134 s |
+| Qwen3.5-9B | on | 22/8/0 | 24/3/3 (3 hit the 8,192 cap) | 25 s / 461 s |
+
+- Ornith with thinking on gains 4 correct answers and loses 3 false-confident ones; `fc-05`
+  and `fc-16` (change instead of target) remain. Qwen with thinking on moves from 8 to 3
+  false-confident answers, partly by hitting the cap. With thinking off, Qwen is unchanged and
+  Ornith gains 5 but stays far below the bar.
+- Not a confirmation: the D53x examples were written after reading these cases' failures, so
+  the fresh cases are no longer unseen for D53x. Confirming it needs a new case set and a
+  decision rule written before the run.
 
 ## Assisted interpretation: 2b screen with thinking on (2026-11-30)
 
