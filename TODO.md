@@ -155,9 +155,12 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   scenario passed 2026-11-19 (`docs/results.md`). Qwen3.5 on the GPU reuses only 1,318 of
   1,805 prefix tokens for an interpretation right after another (about 2.7 s). A choice changed during a CPU start reaches the step total only at the manager's next update
   (the choice sends no signal).
-- Bundles (3b review, Minor): the module's multi-unit redraw (`settleApplied`) skips held and
-  in-flight units without an automated test (the asking unit not among the changes, an idle member
-  redrawn and a drafted one kept are covered by `assist_model_browser.py`'s reminder Use).
+- Bundles (3b review, Minor): `settleApplied`'s held and in-flight skips have no test of their
+  own. A browser check cannot tell them apart from the draft skip: a unit with a save in flight
+  still differs from its acknowledged value, so the draft guard skips it too (2026-12-02: with the
+  in-flight guard removed, Armour's control was still kept). The asking unit, an idle member
+  redrawn and a drafted one kept are covered by `assist_model_browser.py`'s reminder Use. A unit
+  test of the module (no JS harness yet, ASSIST-L17) would reach them.
 
 - **Interactive walkthrough of the model tests (owner, 2026-10-26):** show the owner how the
   interpretation screens work, using a few cases (for example from `tools/assist-eval/fieldref-cases.json`):
