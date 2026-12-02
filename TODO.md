@@ -66,7 +66,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   (`Err(Finishing)`, task_tests.rs:347) and seven
   `assistant::download::task` tests on a slow post-merge run (2026-11-10, 1,360 s suite; the
   5 s `until` poll in task_tests.rs:214 ran out; 52 of 52 pass alone, 3 of 3; `a_blocked_disk_write_never_blocks_cancel_or_the_runtime` failed once in the
-  table-shapes gate, 2026-11-12, 3 of 3 alone): find their timing dependence (CPU load alone does not reproduce them: 52 of 52 twice with 24 busy loops on 2 CPUs, 2026-12-02; try disk/fsync contention). Meanwhile the prompt tests can use MÖRK BORG Bare Bones EN
+  table-shapes gate, 2026-11-12, 3 of 3 alone): find their timing dependence (neither CPU load nor disk load reproduces them alone: 52 of 52 twice with 24 busy loops on 2 CPUs, and three times beside four fsync'd 256 MiB `dd` loops, 2026-12-02; the failures came only inside a slow full suite, so the next try is the full suite under load). Meanwhile the prompt tests can use MÖRK BORG Bare Bones EN
   (`~/temp/`, tagged, clean text layer) through the prototype tools.
 
 - **Worker live tests:** all 33 ignored `sources::worker::live_tests` (confinement, hostile corpus,
