@@ -296,7 +296,7 @@ fn a_database_rewound_below_044_reopens_with_one_list_name_and_covering_list_ind
     store
         .upload_storage(|db| {
             let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            assert_eq!(version, 44);
+            assert_eq!(version, SCHEMA_VERSION);
             let names: i64 = db.query_row(
                 "SELECT count(*) FROM pragma_table_xinfo('private_sheets') WHERE name='list_name'",
                 [],
@@ -328,4 +328,57 @@ fn a_database_rewound_below_044_reopens_with_one_list_name_and_covering_list_ind
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn model_rows_record_a_file_past_the_old_8_gib_cap() {
+    // ASSIST-35 as amended 2026-12-02: no product size cap on a model file.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    drop(Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let size = 20_i64 << 30;
+    db.execute(
+        "INSERT INTO assistant_models(spec,file_name,sha256,size,alias,recorded_at) VALUES('local:big.gguf','big.gguf',?1,?2,'big',1)",
+        rusqlite::params!["a".repeat(64), size],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO assistant_downloads(spec,file_name,sha256,size,confirmed_by,confirmed_at,state) VALUES(?1,'big.gguf',?2,?3,1,1,'confirmed')",
+        rusqlite::params![
+            format!("hf:org/repo/big.gguf@{}", "b".repeat(40)),
+            "c".repeat(64),
+            size
+        ],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_rebuild_of_the_download_rows_never_reuses_an_id() {
+    // 045 rebuilds `assistant_downloads`; its AUTOINCREMENT counter is carried over, so a
+    // stale page's Cancel or Discard can never hit a later download.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    drop(Store::open(&path).unwrap());
+    let insert = |db: &Connection, n: u8| {
+        db.execute(
+            "INSERT INTO assistant_downloads(spec,file_name,sha256,size,confirmed_by,confirmed_at,state) VALUES(?1,'m.gguf',?2,1,1,1,'confirmed')",
+            rusqlite::params![
+                format!("hf:org/repo/m{n}.gguf@{}", "b".repeat(40)),
+                "c".repeat(64)
+            ],
+        )
+        .unwrap();
+        db.last_insert_rowid()
+    };
+    {
+        let db = Connection::open(&path).unwrap();
+        assert_eq!(insert(&db, 1), 1);
+        db.execute_batch("DELETE FROM assistant_downloads; PRAGMA user_version=44;")
+            .unwrap();
+    }
+    drop(Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    assert_eq!(insert(&db, 2), 2, "the deleted id 1 was reused");
 }

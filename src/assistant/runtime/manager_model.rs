@@ -203,7 +203,7 @@ impl Manager {
             let what = if file.size == 0 {
                 "is empty".to_owned()
             } else {
-                "is larger than 8 GiB, the most a model file may be".to_owned()
+                "is larger than the store can record".to_owned()
             };
             return failed(self, format!("{name} {what}"));
         }

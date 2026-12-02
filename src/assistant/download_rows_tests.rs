@@ -67,10 +67,6 @@ async fn the_checks_refuse_rows_the_grammar_would_not() {
             ..new(SPEC, "x.gguf")
         },
         New {
-            size: 8_589_934_593,
-            ..new(SPEC, "x.gguf")
-        },
-        New {
             licence_id: Some("a b".into()),
             ..new(SPEC, "x.gguf")
         },

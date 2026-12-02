@@ -1101,10 +1101,15 @@ async fn only_restart_and_the_apps_start_reset_the_breaker() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_file_over_8_gib_or_empty_is_refused_with_its_reason_before_anything_starts() {
+async fn a_file_the_store_cannot_record_or_empty_is_refused_with_its_reason_before_anything_starts()
+{
     let fixture = fixture([], CONFIG);
     for (name, size, reason) in [
-        ("huge.gguf", (8 << 30) + 1, "larger than 8 GiB"),
+        (
+            "huge.gguf",
+            u64::try_from(i64::MAX).unwrap() + 1,
+            "larger than the store can record",
+        ),
         ("empty.gguf", 0, "is empty"),
     ] {
         fixture.launcher.files.lock().unwrap().insert(
@@ -1121,13 +1126,14 @@ async fn a_file_over_8_gib_or_empty_is_refused_with_its_reason_before_anything_s
     // Only the serving sessions started, never a candidate.
     assert_eq!(fixture.launcher.starts.lock().unwrap().len(), 3);
     fixture.launcher.files.lock().unwrap().insert(
-        "exact.gguf".into(),
+        "big.gguf".into(),
         Ok(ModelFile {
             sha256: sha('f'),
-            size: 8 << 30,
+            size: 20 << 30,
         }),
     );
-    passed(fixture.try_and_wait("exact.gguf").await);
+    // No product size cap (ASSIST-35 as amended): a file past the old 8 GiB cap is tried.
+    passed(fixture.try_and_wait("big.gguf").await);
 }
 
 #[tokio::test(start_paused = true)]

@@ -57,7 +57,7 @@ impl std::fmt::Display for Refusal {
             Self::Writable(name) => write!(f, "{name} is writable by group or others"),
             Self::Mode(name) => write!(f, "{name} must have mode 0700"),
             Self::Changed(name) => write!(f, "{name} differs from the pinned file"),
-            Self::Size(name) => write!(f, "{name} is empty or larger than 8 GiB"),
+            Self::Size(name) => write!(f, "{name} is empty or larger than the store can record"),
             Self::Extra(name) => write!(f, "{name} is not part of the pinned build"),
             Self::Exists(name) => write!(f, "{name} already exists"),
             Self::Io(name) => write!(f, "{name} cannot be read"),

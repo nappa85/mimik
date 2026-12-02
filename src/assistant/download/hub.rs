@@ -117,7 +117,7 @@ fn lfs_of(file: &Value) -> Result<(String, u64), Refusal> {
         return refuse("the file's two sizes differ");
     }
     if size == 0 || size > MAX_MODEL_BYTES {
-        return refuse("the file is empty or larger than 8 GiB");
+        return refuse("the file is empty or larger than the store can record");
     }
     Ok((sha256.to_owned(), size))
 }

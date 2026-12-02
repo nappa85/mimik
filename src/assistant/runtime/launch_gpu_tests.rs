@@ -83,7 +83,9 @@ fn the_gpu_flag_vector_offloads_every_layer_on_the_listed_device_and_the_cpu_nam
         .windows(2)
         .map(|w| (w[0].as_str(), w[1].as_str()))
         .collect();
-    assert!(pairs.contains(&("--n-gpu-layers", "99")));
+    // More than any model's layer count: with no size cap, a model past 99 layers would
+    // otherwise always fail the "offloaded N of N" check.
+    assert!(pairs.contains(&("--n-gpu-layers", "999")));
     assert!(pairs.contains(&("--device", "Vulkan0")));
     // The pinned build prints `offloaded N/M layers to GPU` only from verbosity 4 on (checked
     // on the real build, 2026-10-23); the drain keeps no line of it.

@@ -74,10 +74,6 @@ fn a_missing_lfs_entry_or_a_malformed_hash_or_size_is_refused() {
         |v: &mut Value| v["siblings"][2]["lfs"]["size"] = json!(5.5),
         |v: &mut Value| v["siblings"][2]["lfs"]["size"] = json!(-1),
         |v: &mut Value| v["siblings"][2]["lfs"]["size"] = json!(0),
-        |v: &mut Value| {
-            v["siblings"][2]["lfs"]["size"] = json!(8_589_934_593_u64);
-            v["siblings"][2]["size"] = json!(8_589_934_593_u64);
-        },
         |v: &mut Value| v["siblings"][2]["size"] = json!(1),
         |v: &mut Value| v["siblings"] = json!([]),
         |v: &mut Value| {
@@ -88,11 +84,16 @@ fn a_missing_lfs_entry_or_a_malformed_hash_or_size_is_refused() {
         damage(&mut value);
         assert!(admit_json(&value).is_err(), "{value}");
     }
-    // The 8 GiB bound itself is allowed.
+    // No product size cap (ASSIST-35 as amended 2026-12-02): a file past the old 8 GiB cap is
+    // admitted; only a size the store cannot record is refused.
     let mut value = good();
-    value["siblings"][2]["lfs"]["size"] = json!(8_589_934_592_u64);
-    value["siblings"][2]["size"] = json!(8_589_934_592_u64);
+    value["siblings"][2]["lfs"]["size"] = json!(20_u64 << 30);
+    value["siblings"][2]["size"] = json!(20_u64 << 30);
     assert!(admit_json(&value).is_ok());
+    let past = u64::try_from(i64::MAX).unwrap() + 1;
+    value["siblings"][2]["lfs"]["size"] = json!(past);
+    value["siblings"][2]["size"] = json!(past);
+    assert!(admit_json(&value).is_err());
 }
 
 #[test]

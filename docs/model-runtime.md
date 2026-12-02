@@ -693,8 +693,13 @@ change or a restart is already being carried out") while another is pending or a
 running, so a double click on Switch back swaps once. During Mimik's own first start or a wait
 to retry, a Try or Set is admitted and interrupts that start. The page never disables these
 buttons, nor Restart and "Try the GPU again": a refused press is answered with the notice. "Cancel" carries the number of the trial the page
-showed and is refused when another trial runs now. A file of 0 bytes or over 8 GiB (the
-stored size's limit) fails the trial naming why, before anything starts. An interrupted or
+showed and is refused when another trial runs now. A file of 0 bytes (or past the store's
+integer, unreachable in practice) fails the trial naming why, before anything starts. There is
+no product size cap (ASSIST-35): whether a model fits the host's memory or GPU is the host's to
+decide. On the GPU path every layer is offloaded (`--n-gpu-layers 999`, `--fit off`, and the
+start requires N of N layers offloaded): a model too large for the GPU's memory fails to load
+or, where the driver spills into host memory, fails the trial's speed check (no fallback inside
+a trial). An interrupted or
 expired trial stops its candidate, then settles the launcher's work; a hash in progress is
 cancelled at once, so it never delays the previous model. A model change does not reset the
 circuit breaker (only Restart and Mimik's start do). The start rejects an

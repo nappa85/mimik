@@ -41,7 +41,7 @@ different file under the name is never replaced.
 Try with an `hf:` spec, or Review on a pinned default, starts the one live review in the
 background (the request returns at once; the page polls). It reads the Hub API at the revision
 (JSON of at most 1 MiB, 20 s): the commit equals the revision, `private` and `gated` are false,
-the file has LFS data, its SHA-256 and size (1 byte to 8 GiB) are well formed. The licence is
+the file has LFS data, its SHA-256 and size (at least 1 byte, at most what the store's integer records; no product cap, ASSIST-35) are well formed; the free space of the models folder's disk is checked when the download starts. The licence is
 the card's `license` identifier (1 to 64 of `[A-Za-z0-9._+-]`) and the licence file: a
 repository-relative path the card names, else a root `LICENSE`, `LICENSE.md` or `LICENSE.txt`;
 fetched from `resolve` at the revision (at most 1 MiB, 30 s) and shown escaped. An external

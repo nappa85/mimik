@@ -757,7 +757,8 @@ impl Real {
         match device {
             Some(device) => args.extend([
                 "--n-gpu-layers".into(),
-                "99".into(),
+                // Every layer (the offload check requires N of N), whatever the model's depth.
+                "999".into(),
                 "--device".into(),
                 device.into(),
                 // The offload line is not printed at the default verbosity.

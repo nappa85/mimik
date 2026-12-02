@@ -351,8 +351,10 @@ pub(crate) fn resolve(spec: &str, sha256: Option<&str>) -> Result<(String, u32),
     Ok((sha256.to_owned(), reply_length::DEFAULT))
 }
 
-/// The largest model file a trial accepts (the stored size's limit, ASSIST-35).
-pub(crate) const MAX_MODEL_BYTES: u64 = 8 << 30;
+/// The largest model file size the store can record (an SQLite integer). There is no product
+/// cap on a model file (ASSIST-35 as amended 2026-12-02): what fits is the host's to decide.
+#[allow(clippy::cast_sign_loss)]
+pub(crate) const MAX_MODEL_BYTES: u64 = i64::MAX as u64;
 
 /// An alias the server and the stored setting accept: 1 to 128 characters from
 /// `[A-Za-z0-9._-]`.

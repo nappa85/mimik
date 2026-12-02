@@ -116,7 +116,7 @@ natively for these tests (ASSIST-40).
   extra flags), with only the transport and device changed (ASSIST-30): `--model <verified
   descriptor path>`, `--alias <label>`, `--host <transport>` (the socket path or
   `127.0.0.1`), `--port <p>` (TCP levels only), `--offline --no-webui --no-slots --no-mmproj
-  --jinja`, on the GPU path `--n-gpu-layers 99 --device <name>` (the selected device, below),
+  --jinja`, on the GPU path `--n-gpu-layers 999 --device <name>` (the selected device, below),
   on the CPU path `--n-gpu-layers 0`, `--fit off`, `--threads <n> --threads-batch <n>`
   (ASSIST-41: default the physical cores minus one, at least 1, configurable; 2b measured 2), `--ctx-size 8192 --parallel 1 --no-warmup --reasoning off`, and `--cache-ram` (0 on the GPU path; on the CPU path room for two whole-context entries, `launch::cache_ram_mib`), and the token (below). Measurement-relevant (a change needs a new
   measurement before it ships): `--jinja`, `--n-gpu-layers`, `--fit`, threads, `--ctx-size`,
