@@ -186,7 +186,10 @@ Leaving or being removed sets the membership inactive and, in the same transacti
 freezes every active sheet of that custodian in that campaign: one `freeze` revision per
 sheet, values, campaign and custody unchanged. Afterwards the custodian and current
 Masters have read-only access to the sheet and its history; nobody can edit it.
-Rejoining does not unfreeze. Any storage failure rolls back the departure and all its
+The departed custodian still reads the catalogues the sheet's definition links,
+through the frozen sheet (R15,
+[catalogues.md](catalogues.md#reading-through-a-sheet)). Rejoining does not
+unfreeze. Any storage failure rolls back the departure and all its
 freezes.
 
 ## Revisions, history and conflicts

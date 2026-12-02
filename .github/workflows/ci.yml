@@ -79,6 +79,9 @@ jobs:
               cargo vendor --locked target/vendor > target/vendor-config.toml
               python tools/llama_runtime.py verify --dir target/llama-fetch/llama --models target/llama-fetch/models
               python tools/package_release.py --version 0.1.0 --revision "$REVISION"
+              # D12: no tracked file and no shipped archive holds local data (an SQLite
+              # database, or a catalogue document beyond the synthetic schema example).
+              python tools/check_no_local_data.py --git . target/dist/*.tar.gz target/dist/*-source.crate
               cargo test --locked --all-features --lib --no-run --message-format=json > target/test-build.json
               mkdir -p target/confinement
               python -c "import json,shutil; e=[m[\"executable\"] for m in map(json.loads, open(\"target/test-build.json\")) if m.get(\"reason\")==\"compiler-artifact\" and m[\"target\"][\"name\"]==\"mimik\" and m[\"target\"][\"kind\"]==[\"lib\"] and m[\"profile\"][\"test\"]]; assert len(e)==1, e; shutil.copy2(e[0], \"target/confinement/confinement-tests\")"

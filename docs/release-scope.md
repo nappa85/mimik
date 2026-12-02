@@ -203,7 +203,9 @@ succeeded for the same revision:
   (`--locked --all-targets --all-features`), Ruff and the Python helper tests, workflow lint,
   `cargo audit --deny warnings`, third-party licence notices, release build, source-package
   member allowlist, vendored dependency sources and these archives with checksums (`llama/`
-holding exactly the pinned files);
+holding exactly the pinned files), and no local data in the checkout or the archives, nested
+archives included (no SQLite database, log or journal, no catalogue document beyond the
+synthetic schema example, no SQL dump of a local-data table; D12);
 - **artifact-smoke:** the unpacked binary from these archives, run from an isolated directory:
   startup, assets, accounts, campaigns, runtime sheets, formulas, list editing,
   catalogues, assisted entry, rejections, restart and persistence, with synthetic inputs; then

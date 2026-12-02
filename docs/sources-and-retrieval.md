@@ -1176,6 +1176,31 @@ mork-borg-core-it-2025   83bcd0f7354332faa0a2824ce87ff4175c97ce67a3ca17be5c0ae88
 mork-borg-core-en-2019   3d2873f68f4cc83598724c28ab820353566c23728d0f34550417c7033e460ac2
 ```
 
+### Local-data inventory
+
+What an instance stores: data derived from the owner's manuals, and data that belongs to its
+accounts and players. All of it stays local (backup: the database file plus the `sources/`
+folder, restored together; there is no purge command; the API reviewer's key is in `secrets/`,
+outside a backup):
+
+| Where | What |
+| --- | --- |
+| `sources/` folder, `pdf_store_identity` | the imported PDFs and the folder's binding to the database |
+| `sources`, `source_*` tables | extracted pages, units, page images, search text, suggestions, uploads, review jobs and history |
+| `definition_*`, `registry_*`, `legacy_ruleset_aliases` tables | owner-published sheet definitions with their source references, the game and edition registry |
+| `catalogues`, `catalogue_*` tables (drafts, versions, seals, entries, entry types, entry units, entry names, name fold, name search) | manual-derived names and owner-written text, with unit references (no second copy of unit text) |
+| `accounts`, `account_*`, `auth_sessions` tables | accounts, password verifiers, the Owner binding, sessions, account events and home marks |
+| `campaigns`, `campaign_*`, `private_sheets`, `private_sheet_*`, `master_sheet_seen` tables | campaigns, players' sheets with their history, notes and edit times, Masters' acknowledgements |
+| `characters`, `character_rulesets` tables | the first prototype's character records |
+| `assistant_*`, `reviewer_settings` tables | model choices, downloads, reminders and reply lengths; the API reviewer's settings |
+
+No tracked file and no shipped archive holds any of it (decision D12): CI's
+`tools/check_no_local_data.py` reads the checkout, the source crate and the release archives,
+nested archives included, and refuses an SQLite database, log or journal, a catalogue document
+or draft under any file name other than the synthetic `schemas/catalogue-example.json`, and
+SQL inserting into a local-data table outside `migrations/` and code. Fixtures written inline
+in Rust or Python code are synthetic by review.
+
 Known hazards: Pathfinder reference-sheet Markdown loses action-cost glyphs and interleaves sidebars; the D&D text layer has OCR defects; IT and EN MÖRK BORG differ (e.g. occult treasure 9) and are never merged or corrected against each other.
 
 ## Licensing of sources and assets
