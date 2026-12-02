@@ -63,9 +63,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   fuzzing of the record parser and the worker's MuPDF entry points (cargo-fuzz in a container);
   a MuPDF security-advisory watch at each release (DEP-29). Intermittent under 16-thread
   oversubscription (2026-11-07, pass alone): `assistant::download::task::tests::cancel_keeps_the_partial_and_resume_asks_for_the_rest_with_range`
-  (`Err(Finishing)`, task_tests.rs:347) and
-  `assistant::runtime::launch::tests::a_port_that_cannot_be_bound_is_tried_three_times_then_fails`
-  (launch_tests.rs:463), and seven
+  (`Err(Finishing)`, task_tests.rs:347) and seven
   `assistant::download::task` tests on a slow post-merge run (2026-11-10, 1,360 s suite; the
   5 s `until` poll in task_tests.rs:214 ran out; 52 of 52 pass alone, 3 of 3; `a_blocked_disk_write_never_blocks_cancel_or_the_runtime` failed once in the
   table-shapes gate, 2026-11-12, 3 of 3 alone): find their timing dependence. Meanwhile the prompt tests can use MÖRK BORG Bare Bones EN

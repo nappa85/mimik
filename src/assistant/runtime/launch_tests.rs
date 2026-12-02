@@ -443,13 +443,17 @@ async fn a_port_that_cannot_be_bound_is_tried_three_times_then_fails() {
     drop(holders);
     // Each dead child's drain settlement takes longer than the short listening deadline: the
     // classification must still happen (outside the deadline), never cancelled into "bound".
-    BIND_WITHIN.lock().unwrap().insert(
-        setup.settings.runtime_dir.clone(),
-        Duration::from_millis(200),
-    );
+    // The deadline leaves a loaded machine time to start the fake server and see it exit
+    // (200 ms did not under CPU contention: the child was still starting, so kept as bound).
+    // The hold stays past the deadline whatever the deadline is.
+    let deadline = Duration::from_secs(2);
+    BIND_WITHIN
+        .lock()
+        .unwrap()
+        .insert(setup.settings.runtime_dir.clone(), deadline);
     DRAIN_HOLD.lock().unwrap().insert(
         setup.settings.runtime_dir.clone(),
-        Duration::from_millis(400),
+        deadline + Duration::from_millis(500),
     );
     let result = launch.start(1, Level::Unconfined, Path::Cpu).await;
     BIND_WITHIN
