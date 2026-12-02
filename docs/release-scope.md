@@ -34,7 +34,9 @@ key or internet access is needed; the assistant and its model downloads are opti
   origin. On each: Host and Secure-cookie selection (Secure only on the HTTPS origin, whatever
   forwarded headers claim), refusals (no or forged session, wrong Host, foreign Origin,
   cross-site fetch, a player), an event arriving on an open stream after another client's
-  change, and a full snapshot on reconnect after the client drops the connection. Only on
+  change, a full snapshot on reconnect after the client drops the connection, and the synthetic
+  catalogue read through a sheet (link, browse, both entries with their text) by its custodian
+  and the Master. Only on
   direct LAN: a client from a denied subnet is refused, and the stream and probe are refused
   before any session lookup; a server restart ends the stream and the reconnect is a full
   snapshot (LAN and proxy, not loopback). Only behind the proxy: a proxy's idle closure ends the

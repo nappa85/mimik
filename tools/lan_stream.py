@@ -390,6 +390,37 @@ def full_snapshot_after_drop(peer, master, table, expected, what):
     return stream, token
 
 
+def catalogue_reading(table, sheet, label):
+    """The synthetic catalogue (`smoke_release.synthetic_catalogue`) that the sheet's definition
+    links, read over this transport by the sheet's custodian and by the Master: the sheet links
+    it, the browse page lists exactly its two entries, and each opens with its description
+    (catalogues step 5)."""
+    browse = f"{sheet}/catalogue/spells"
+    for who, role in ((table.player, "custodian"), (table.master, "Master")):
+        page = who.get(sheet)
+        require(
+            page.status == 200 and f'href="{browse}"' in page.text,
+            f"{label}: the {role}'s sheet does not link the catalogue",
+        )
+        listing = who.get(browse)
+        require(
+            listing.status == 200 and "Ward Ink" in listing.text,
+            f"{label}: the {role}'s catalogue browse answered HTTP{listing.status}",
+        )
+        entries = sorted(set(re.findall(rf'href="({re.escape(browse)}/[^"?#]+)"', listing.text)))
+        require(
+            entries == [f"{browse}/lantern-flare", f"{browse}/ward-ink"],
+            f"{label}: the {role}'s browse page lists {len(entries)} other entries",
+        )
+        for href in entries:
+            reply = who.get(href)
+            # Lantern Flare's text comes from the cited synthetic unit, Ward Ink's is owner text.
+            require(
+                reply.status == 200 and "Description unavailable" not in reply.text,
+                f"{label}: a {role} catalogue entry answered HTTP{reply.status} without its text",
+            )
+
+
 def suite(peer, version, label, *, restart=None, idle=None, hold=None, direct=True):
     """The stream and probe checks over one transport.
 
@@ -402,7 +433,8 @@ def suite(peer, version, label, *, restart=None, idle=None, hold=None, direct=Tr
     player = Session(peer, "stream-player")
     require(master.cookie != player.cookie, f"{label}: two clients share one session")
     table = Table(master, player, version, f"Stream {label}")
-    table.create_sheet("Stream first")
+    first = table.create_sheet("Stream first")
+    catalogue_reading(table, first, label)
     denials(peer, table, master, player)
     stream, token, snapshot = open_stream(peer, master.cookie, table)
     try:

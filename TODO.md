@@ -182,8 +182,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   constraint failure, the `dropped()` wording, or the queue drop itself after an unreadable 409
   (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422. No JS linter in CI
   (ASSIST-L17).
-- Catalogues step 5 for the merged steps 1–3: a LAN smoke with the synthetic catalogue (the
-  inventory, the D12 check, the R15 note and the release scope are done).
 - Verify the local manuals' editions and errata, and identify the official blank-sheet assets.
 - Harness v3: re-review the pre-registered scoring variants S1–S4/lenient, the selection
   script and the manifest gate, then build them (`docs/evaluation-tooling.md`). H3 live smoke

@@ -195,7 +195,8 @@ Runs on every push, pull request and manual dispatch, on `ubuntu-22.04` (`llama-
 5. **lan-smoke:** `lan_smoke.py` runs the unpacked binary on isolated container networks with
    separate clients, a denied subnet and an nginx HTTPS reverse proxy (pinned image, own
    container), plus the Master stream and snapshot probe over LAN HTTP, loopback and the proxy
-   (`lan_stream.py`: refusals, Secure cookies, incremental push, reconnect and idle closure).
+   (`lan_stream.py`: refusals, Secure cookies, incremental push, reconnect and idle closure),
+   and the synthetic catalogue read through a sheet by its custodian and the Master.
 6. **llama-runtime** (needs llama-fetch and checks; host steps, since Docker's seccomp profile
    refuses the namespaces the sandbox needs; no Rust toolchain): verifies and unpacks the release,
    reapplies the manifest's modes, lifts the Ubuntu AppArmor user-namespace
