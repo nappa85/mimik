@@ -8,8 +8,8 @@ shown as text; Use writes the value with a confirmed note and Undo restores it; 
 ambiguous reply shows readings without Use; a newer save supersedes a job still polling;
 no CSP violation, no console error, no horizontal overflow. A second run with the stored
 reminder setting on (step 3c-1) saves a decrease: the reminder shows its hint as text with Use
-and Dismiss, Use writes a field the asking field is not among (which is not redrawn), Dismiss
-and a newer save hide it. The poll answer is then rewritten in the browser to carry sources
+and Dismiss, Use writes a field the asking field is not among (which is not redrawn) and keeps a
+draft typed in another changed field, Dismiss and a newer save hide it. The poll answer is then rewritten in the browser to carry sources
 (step 3c-2): an unchecked-source line with its badge and an owner-written one without, markup
 shown as text, no overflow, no CSP violation; an option without sources (interpretations) still
 renders.
@@ -443,12 +443,25 @@ def reminder_scenario(page, sheet):
     require(page.locator("#assist-0").count() == 0, "A reminder used the interpretation box")
     no_overflow(page, "reminder")
 
-    # Use writes Max HP; HP, the asking field, is not among the changes and keeps its control.
+    # Use writes Max HP and Armour; HP, the asking field, is not among the changes and keeps its
+    # control. Armour holds a draft typed before Use: an idle member is redrawn (Max HP), one
+    # holding a draft keeps its control (settleApplied), so its next save meets the conflict.
     before = int(max_hp.input_value())
+    armour = page.locator("#v2")
+    saved_armour = armour.input_value()
+    # Typed without focus: leaving a focused field would save it before Use posts.
+    armour.evaluate(
+        "(e) => { e.value = '99'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+    )
     box.locator(".assist-use").click()
     until(page, f"document.querySelector('#v1').value === '{before - 14}'", "Max HP after Use")
     until(page, "!document.querySelector('#remind-0')", "the reminder to go after Use")
     require(hp.input_value() == "70", "Use redrew the asking field")
+    require(armour.input_value() == "99", "Use overwrote a draft in another changed field")
+    armour.evaluate(
+        "(e, v) => { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }",
+        saved_armour,
+    )
 
     # Dismiss hides it in the page; nothing is stored, so a reload shows none either.
     hp.fill("60")
