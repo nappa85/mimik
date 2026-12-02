@@ -830,6 +830,48 @@ fn a_transient_endpoint_error_is_inconclusive_a_refusal_is_not() {
     ));
 }
 
+/// Drops a pidfile the test took itself while another thread's fork still holds its
+/// descriptor, as a concurrent test's spawn may: the `flock` lasts until that child's exec
+/// closes the inherited copy. The child signals over a pipe once forked, so the drop always
+/// comes while it holds the lock. Joins with the spawn once the child has exec'd.
+fn release_during_a_fork(pidfile: Pidfile) -> std::thread::JoinHandle<()> {
+    use std::io::Read as _;
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::process::CommandExt;
+    let (mut forked, signal) = std::io::pipe().unwrap();
+    let spawner = std::thread::spawn(move || {
+        let fd = signal.as_raw_fd();
+        let mut command = std::process::Command::new("true");
+        // SAFETY: the hook only calls write(2) and nanosleep (async-signal-safe) before the exec.
+        unsafe {
+            command.pre_exec(move || {
+                libc::write(fd, b"f".as_ptr().cast(), 1);
+                std::thread::sleep(Duration::from_millis(200));
+                Ok(())
+            });
+        }
+        command.status().unwrap();
+        drop(signal);
+    });
+    forked.read_exact(&mut [0]).unwrap();
+    drop(pidfile);
+    spawner
+}
+
+/// A preflight once no fork of a concurrent test holds a released pidfile's lock any more
+/// (`release_during_a_fork`): a busy lock is retried for up to 10 s.
+async fn preflight_once_free(launch: &Launch) -> Result<(), String> {
+    for _ in 0..1000 {
+        match launch.preflight(Path::Cpu).await {
+            Err(busy) if busy == "another Mimik uses this data directory's assistant" => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            other => return other,
+        }
+    }
+    launch.preflight(Path::Cpu).await
+}
+
 #[tokio::test]
 async fn a_leftover_still_running_blocks_the_start_and_keeps_its_entry() {
     let setup = setup(MODEL, "fake");
@@ -842,16 +884,16 @@ async fn a_leftover_still_running_blocks_the_start_and_keeps_its_entry() {
         .unwrap();
     let pid = i32::try_from(leftover.id()).unwrap();
     let entry = rundir::Entry::of(9, pid, vec![rundir::executable(pid).unwrap()]).unwrap();
-    {
-        let mut pidfile = Pidfile::acquire(run.as_fd()).unwrap().unwrap();
-        pidfile.record(&entry).unwrap();
-    }
+    let mut pidfile = Pidfile::acquire(run.as_fd()).unwrap().unwrap();
+    pidfile.record(&entry).unwrap();
+    let fork = release_during_a_fork(pidfile);
     drop(rundir::create_generation(run.as_fd(), "7").unwrap());
     let generation = setup.settings.data_dir.join("run/7");
     // Killed, but not yet ended: the start is refused, the entry and the old generation stay.
     *SWEEP_PENDING.lock().unwrap() = Some(setup.settings.data_dir.clone());
-    let refused = launch.preflight(Path::Cpu).await.unwrap_err();
+    let refused = preflight_once_free(&launch).await.unwrap_err();
     *SWEEP_PENDING.lock().unwrap() = None;
+    fork.join().unwrap();
     assert!(refused.contains("has not exited yet"), "{refused}");
     assert!(generation.exists());
     let pidfile_text =
@@ -1626,12 +1668,12 @@ async fn a_torn_pidfile_refuses_the_start_and_keeps_the_generations() {
     let launch = launch(&setup);
     std::fs::create_dir_all(&setup.settings.data_dir).unwrap();
     let run = rundir::open(&setup.settings.data_dir).unwrap();
-    {
-        let mut pidfile = Pidfile::acquire(run.as_fd()).unwrap().unwrap();
-        pidfile.write_raw(b"9\n4242\n");
-    }
+    let mut pidfile = Pidfile::acquire(run.as_fd()).unwrap().unwrap();
+    pidfile.write_raw(b"9\n4242\n");
+    let fork = release_during_a_fork(pidfile);
     drop(rundir::create_generation(run.as_fd(), "9").unwrap());
-    let refused = launch.preflight(Path::Cpu).await.unwrap_err();
+    let refused = preflight_once_free(&launch).await.unwrap_err();
+    fork.join().unwrap();
     assert!(refused.contains("cannot be read"), "{refused}");
     assert!(setup.settings.data_dir.join("run/9").exists());
     // The owner removes the torn file; the next preflight re-acquires and proceeds.

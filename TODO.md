@@ -65,8 +65,7 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   oversubscription (2026-11-07, pass alone): `assistant::download::task::tests::cancel_keeps_the_partial_and_resume_asks_for_the_rest_with_range`
   (`Err(Finishing)`, task_tests.rs:347) and
   `assistant::runtime::launch::tests::a_port_that_cannot_be_bound_is_tried_three_times_then_fails`
-  (launch_tests.rs:463), and `assistant::runtime::launch::tests::a_leftover_still_running_blocks_the_start_and_keeps_its_entry`
-  (failed once in a full gate beside another test container, 2026-11-10; 3 of 3 alone), and seven
+  (launch_tests.rs:463), and seven
   `assistant::download::task` tests on a slow post-merge run (2026-11-10, 1,360 s suite; the
   5 s `until` poll in task_tests.rs:214 ran out; 52 of 52 pass alone, 3 of 3; `a_blocked_disk_write_never_blocks_cancel_or_the_runtime` failed once in the
   table-shapes gate, 2026-11-12, 3 of 3 alone): find their timing dependence. Meanwhile the prompt tests can use MÖRK BORG Bare Bones EN
@@ -191,7 +190,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   constraint failure, the `dropped()` wording, or the queue drop itself after an unreadable 409
   (the hold on leaving the field is covered by `browser_smoke.py`) / kept after a 422. No JS linter in CI
   (ASSIST-L17).
-- Replace capacity caps with safety-only limits (RR-L2).
 - Catalogues step 5 for the merged steps 1–3: local-data inventory entries, the D12 CI check
   (no non-synthetic catalogue rows in fixtures or packages), the R15 note in
   `docs/campaigns.md`, release-scope update, and a LAN smoke with the synthetic catalogue.
