@@ -126,12 +126,9 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
    against the test suite (flags, output parsing, grammar conversion, the confinement suite),
    before the first release; (b) the system-llama.cpp mode with distribution packaging
    (compatibility checks instead of a version pin; its own design).
-1. Owed: a live trial of a second model through `/admin/assistant` (`local:`), CPU first, GPU
-   at a weekend (ASSIST-L47). The CPU and GPU start-up with the shipped prefix ran 2026-11-16
-   (`docs/results.md`). The general 104-reply screen with D ran
-   (`docs/results.md`): Granite 37/8/5, 9B on the GPU 42/4/4. Measured 2026-11-16
-   (`docs/results.md`): the prefix is reused across reply schemas and the grammar costs under 30
-   ms.
+1. Owed: the live trial of a second model through `/admin/assistant` on the CPU path (ASSIST-L47;
+   the GPU trial, Switch and Switch back ran 2026-12-02 with Ornith 1.5 9B, `docs/results.md`,
+   `tools/assist_model_trial.py`).
 2. Older-ABI Landlock evidence (below ABI 6; the Ubuntu VM has ABI 4 and fails the two
    ABI-6 live checks, as documented).
 3. Owed measurements: the minimum-host and AppArmor VM checks (ASSIST-L36); GPU-path checks

@@ -1566,6 +1566,28 @@ decides.**
   `xFilter` call is interrupted only at its next opcode). No vector search, fusion or
   recall@k measurement.
 
+## Second model through the owner page, GPU (2026-12-02)
+
+- **Question:** does a second model go through `/admin/assistant`'s Try, Switch and Switch back
+  on the GPU path, and how does it behave in the app afterwards (ASSIST-L47)?
+- **Setup:** `tools/assist_model_trial.py` (prototype tier): a release build of master
+  (3c4bc35), the pinned llama.cpp b12110 runtime, the RX 6650 XT (manual fan, thermal and
+  schedule guard every second), a models folder with Qwen3.5-9B Q4_K_M (the GPU default) and
+  Ornith 1.5 9B Q4_K_M. The player runs the live smoke's jobs on the demo sheet; the Owner tries
+  Ornith, switches to it, then back. Synthetic phrases only; one run (a first run's numbers after
+  Switch back were invalid: the job was admitted before the change took effect and ended "the
+  assistant restarted", as designed; the script now waits for the newer generation).
+- **Numbers:** Qwen3.5-9B ready after 48.5 s, a job 4.05 s. Ornith's trial passed in 65 s
+  (58 s of it in the first run): priming 10.3 s (1,961 tokens), samples of 64 tokens in about
+  4.45 s with prompts at about 190 tokens/s, largest phrase reply 107 tokens, R 100 s, Q 107 s
+  (Qwen: R 105 s, Q 111 s). After Switch, Ornith answered after 44.6 s (78.6 s from the press to
+  the first answer), then jobs in 4.55, 3.55 and 3.55 s, a superseded job ended "stale". After
+  Switch back, Qwen answered after 47.5 s, a job in 4.05 s. Every job's first option was the
+  expected reading; no player phrase reached the server log.
+- **Conclusion:** the owner page's model change works end to end on the GPU path with a model
+  of the same size class; the two 9B models run at the same speed on this card.
+- **Limitations:** one run per model, GPU only (the CPU trial is still owed), one second model.
+
 ## Campaign pages without count caps (2026-12-01, cold cache 2026-12-02)
 
 - **Question:** with the product caps removed (RR-8, migration 043), do the campaign pages stay
