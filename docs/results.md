@@ -1595,6 +1595,10 @@ models never screened with D53. Runs: `…/assist-2c1/runs/*-off-gpu-v090-202612
 - Not a confirmation, as for every D53x result: its examples were written after reading the
   fresh cases' failures. Ministral 3 8B thinking off is the third candidate for the D53x
   confirmation run (new case set, rule written first), and the fastest.
+- Reminders (`assist_eval.py run-reminder`, the 10 reminder cases, llama-server b12110 on the
+  GPU with Mimik's flags, `--reasoning off`): Ministral 3 8B relevance right 7 of 10, row right
+  4 of 10; Qwen3.5-9B on the same night 8 and 7. Ministral leads on interpretations but trails
+  on reminders, so it is no drop-in GPU default.
 
 ## Second model through the owner page, GPU (2026-12-02)
 
