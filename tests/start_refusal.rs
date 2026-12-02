@@ -134,6 +134,70 @@ fn a_refused_launch_never_starts_the_assistant() {
     );
 }
 
+/// A failing search-index check ends the launch before the assistant starts (forced through the
+/// development-only flag: after a successful open only a transient storage error fails it).
+#[cfg(feature = "dev-endpoint")]
+#[test]
+fn a_failed_search_index_check_never_starts_the_assistant() {
+    let dir = tempfile::tempdir().unwrap();
+    private(dir.path());
+    let runtime = dir.path().join("runtime");
+    let models = dir.path().join("models");
+    private(&runtime);
+    private(&models);
+    let database = dir.path().join("db.sqlite3");
+    let password = dir.path().join("password");
+    {
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt as _;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&password)
+            .unwrap()
+            .write_all(b"synthetic password 123")
+            .unwrap();
+    }
+    let owner = Command::new(env!("CARGO_BIN_EXE_mimik"))
+        .env_remove("MIMIK_DATABASE")
+        .args(["--database", database.to_str().unwrap(), "bootstrap-owner"])
+        .args([
+            "--login",
+            "owner",
+            "--display-name",
+            "Owner",
+            "--password-file",
+        ])
+        .arg(&password)
+        .output()
+        .unwrap();
+    assert!(
+        owner.status.success(),
+        "{}",
+        String::from_utf8_lossy(&owner.stderr)
+    );
+    let (output, _launch) = refused_launch(&[
+        "--dev-fail-search-check",
+        "--database",
+        database.to_str().unwrap(),
+        "--assistant",
+        "--assistant-runtime",
+        runtime.to_str().unwrap(),
+        "--models-dir",
+        models.to_str().unwrap(),
+    ]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.starts_with("Error: the search index check failed"),
+        "{stderr}"
+    );
+    assert!(!stdout.contains("Assistant on"), "{stdout}");
+    assert!(!stderr.contains("assistant:"), "{stderr}");
+}
+
 #[test]
 fn an_unreadable_source_file_names_the_operating_system_reason() {
     let dir = tempfile::tempdir().unwrap();

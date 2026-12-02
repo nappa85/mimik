@@ -1971,8 +1971,8 @@ def stop(process, log):
 
 
 def smoke_no_assistant(binary, directory):
-    """A release build has no development endpoint (steps 2c-1, 2c-2a) and no reviewer
-    development flags: each option's name is not in the binary and it is refused as unknown.
+    """A release build has no development endpoint (steps 2c-1, 2c-2a), no reviewer
+    development flags and no start-up order switch: each option's name is not in the binary and it is refused as unknown.
     The runtime's probe fails closed without a runtime: one JSON line, no level, a non-zero
     exit."""
     for name in (
@@ -1980,6 +1980,7 @@ def smoke_no_assistant(binary, directory):
         b"upload-dev-worker-ms",
         b"reviewer-dev-resolve",
         b"reviewer-dev-ca",
+        b"dev-fail-search-check",
     ):
         require(
             name not in binary.read_bytes(),
@@ -1990,9 +1991,11 @@ def smoke_no_assistant(binary, directory):
         ("--assistant-dev-endpoint", "http://127.0.0.1:9"),
         ("--reviewer-dev-resolve", "provider.example=127.0.0.1:8443"),
         ("--reviewer-dev-ca", "ca.pem"),
+        # A switch: no value, so only the flag itself can be the unexpected argument.
+        ("--dev-fail-search-check", None),
     ):
         unknown = subprocess.run(
-            [str(binary), flag, value],
+            [str(binary), flag, *([value] if value is not None else [])],
             cwd=directory,
             env=smoke_environment(directory),
             capture_output=True,

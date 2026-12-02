@@ -172,12 +172,6 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   - Qwen4 (announced, not released on 2026-10-27): screen it when it is out.
   - Engines (ASSIST-54): re-screen when mistral.rs gains Vulkan or vllm.cpp has stable releases.
 
-- Start-up order: no regression test that a failing search-index check exits without starting
-  the assistant (the assistant now starts last). Not reachable from the binary: opening the
-  database runs the same query (search derive), so after a successful open only a transient
-  storage error fails it; a test needs a seam in `run()` (2026-11-30). The owner check's order
-  is covered (`tests/start_refusal.rs`).
-
 - macOS and Windows model runtime (ASSIST-34): not verifiable from this host.
 - **GPU back in service (2026-10-20, after the re-paste):** at 143 W for 5 min with the fan
   on manual 255 and a room fan, the junction plateaus at 77–79 °C (max 83), edge 57 °C, gap

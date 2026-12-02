@@ -9,6 +9,10 @@ struct Args {
     #[cfg(all(target_os = "linux", feature = "dev-endpoint"))]
     #[arg(long, conflicts_with = "no_auth", value_parser = clap::value_parser!(u64).range(0..=60000))]
     upload_dev_worker_ms: Option<u64>,
+    /// Start-up order checks only: the search-index check fails, as a storage error would.
+    #[cfg(feature = "dev-endpoint")]
+    #[arg(long, hide = true)]
+    dev_fail_search_check: bool,
     /// Development only: disable authentication and use the isolated loopback prototype.
     #[arg(long)]
     no_auth: bool,
@@ -424,6 +428,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         require_owner(&store, &path).await?;
     }
     // Every check that can end the launch comes before the model server starts.
+    // A start-up order check (`dev-endpoint` builds) fails this very call, so the check and its
+    // test cannot drift apart.
+    #[cfg(feature = "dev-endpoint")]
+    let unindexed = if args.dev_fail_search_check {
+        Err(mimik::AppError::Invalid(
+            "the search index check failed (forced by --dev-fail-search-check)",
+        ))
+    } else {
+        store.search_index_failures().await
+    }?;
+    #[cfg(not(feature = "dev-endpoint"))]
     let unindexed = store.search_index_failures().await?;
     if unindexed > 0 {
         eprintln!(
