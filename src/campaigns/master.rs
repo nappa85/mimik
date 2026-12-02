@@ -2,25 +2,27 @@
 //! Master, in two sections (player sheets and NPC sheets) with this Master's own acknowledged
 //! revision. Two Master-only readers read `private_sheets.is_npc`: this projection and the
 //! home block of the latest edited sheets; no player-visible query does. The HTML page and the
-//! JSON snapshot share the one query below. The guarded sheet name read lives here too, shared
+//! JSON snapshot share the one query below. The sheet name read by id lives here too, shared
 //! by the workspace and the home block.
 use super::{Campaign, Listing, campaign, role};
 use crate::{AppError, Store, auth::RequestAuth};
 use rusqlite::{Connection, params};
 use std::collections::HashMap;
 
-/// The sheet name as the Master views read it from `private_sheets s`: only from a snapshot of
-/// at most 1 MiB and a name of at most 100 characters, otherwise `NULL`.
-const NAME_SQL: &str = "CASE WHEN length(CAST(s.snapshot AS BLOB))<=1048576 THEN CASE WHEN length(json_extract(s.snapshot,'$.name'))<=100 THEN json_extract(s.snapshot,'$.name') END END";
+/// The names of the sheets in the JSON array `?1`, from `private_sheets_names` (`list_name`: a
+/// string name of at most 100 characters, else `NULL`), so no snapshot is read (RR-L3).
+pub(crate) const SHEET_NAMES: &str = "SELECT j.value,(SELECT s.list_name FROM private_sheets s INDEXED BY private_sheets_names WHERE s.id=j.value) FROM json_each(?1) j";
+
+/// One workspace section (`?1` the Master, `?2` the campaign, `?3` the class, `?4` the cursor),
+/// with every sheet value from `private_sheets_classes`, so no snapshot is read (RR-L3).
+pub(crate) const WORKSPACE_SECTION: &str = "SELECT s.id,s.list_name,a.display_name,s.revision,CASE WHEN length(s.state)<=6 THEN s.state END,m.seen_revision FROM private_sheets s INDEXED BY private_sheets_classes JOIN accounts a ON a.id=s.custodian_id LEFT JOIN master_sheet_seen m ON m.master_id=?1 AND m.sheet_id=s.id WHERE s.campaign_id=?2 AND s.is_npc=?3 AND s.id>?4 ORDER BY s.id LIMIT 51";
 const NAME_UNAVAILABLE: &str = "(name unavailable)";
 
-/// The names of the sheets `ids`, read with the guards above; a sheet that is missing or fails a
-/// guard reads "(name unavailable)". Callers pass only the rows they show.
+/// The names of the sheets `ids`, from `list_name` (guarded in migration 044); a sheet that is
+/// missing or fails a guard reads "(name unavailable)". Callers pass only the rows they show.
 pub(crate) fn sheet_names(db: &Connection, ids: &[i64]) -> Result<HashMap<i64, String>, AppError> {
     let ids = serde_json::to_string(ids)?;
-    let mut query = db.prepare(&format!(
-        "SELECT j.value,(SELECT {NAME_SQL} FROM private_sheets s WHERE s.id=j.value) FROM json_each(?1) j"
-    ))?;
+    let mut query = db.prepare(SHEET_NAMES)?;
     let rows = query.query_map([ids], |row| {
         Ok((
             row.get::<_, i64>(0)?,
@@ -117,7 +119,7 @@ pub(super) fn read_workspace(
         return Err(AppError::NotFound);
     }
     let section = |npc: bool, after: i64| -> Result<Vec<MasterSheet>, AppError> {
-        let mut q = tx.prepare(&format!("SELECT s.id,{NAME_SQL},a.display_name,s.revision,CASE WHEN length(s.state)<=6 THEN s.state END,m.seen_revision FROM private_sheets s JOIN accounts a ON a.id=s.custodian_id LEFT JOIN master_sheet_seen m ON m.master_id=?1 AND m.sheet_id=s.id WHERE s.campaign_id=?2 AND s.is_npc=?3 AND s.id>?4 ORDER BY s.id LIMIT 51"))?;
+        let mut q = tx.prepare(WORKSPACE_SECTION)?;
         let rows = q.query_map(params![auth.account_id(), id, npc, after], |r| {
             Ok(MasterSheet {
                 id: r.get(0)?,

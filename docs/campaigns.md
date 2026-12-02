@@ -238,9 +238,13 @@ Definition-side bounds (256 fields, 32 groups, text 8,000 and multiline 20,000
 characters) are in the definitions docs. A 32-sheet near-1 MiB departure measured about
 2.1 s (2026-12-01), within the 5 s timeout; 64 would leave too little margin (see `results.md`).
 
-With no count cap, page cost was measured warm at 1,024 players of 32 sheets plus 32 near-1 MiB
+With no count cap, page cost was measured at 1,024 players of 32 sheets plus 32 near-1 MiB
 sheets and 1,024 pending requests in one campaign, and 1,024 active campaigns run by one Master:
-the directory, campaign page, Master workspace and sheet lists stay under 50 ms, and the Master's
-home about 80 ms when every campaign has to be read (`results.md`, 2026-12-01).
+the directory, campaign page, Master workspace and sheet lists take under 2 ms warm and 5 ms with
+a cold cache, and the Master's home about 80 ms warm and 175 ms cold when every campaign has to
+be read (`results.md`, 2026-12-01 and 2026-12-02). No listing reads a snapshot: the sheet name
+shown in lists, the workspace and the home is `private_sheets.list_name` (a virtual column: the
+snapshot's name when it is a string of at most 100 characters, else none, shown as "(name
+unavailable)"), read from the list indexes, which hold it (migration 044).
 
 The bound limits counts, not storage: history grows without a retention limit.

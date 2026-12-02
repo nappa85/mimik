@@ -271,3 +271,61 @@ fn a_database_rewound_below_040_migrates_without_error() {
             .unwrap();
     }
 }
+
+/// The column order of `index`; empty when it does not exist.
+fn index_columns(db: &Connection, index: &str) -> Vec<String> {
+    db.prepare("SELECT name FROM pragma_index_info(?1) ORDER BY seqno")
+        .unwrap()
+        .query_map([index], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn a_database_rewound_below_044_reopens_with_one_list_name_and_covering_list_indexes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    drop(Store::open(&path).unwrap());
+    // Rewound with the 044 column present: only its ALTER is skipped, the indexes come back.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("PRAGMA user_version=43;")
+        .unwrap();
+    let store = Store::open(&path).unwrap();
+    store
+        .upload_storage(|db| {
+            let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            assert_eq!(version, 44);
+            let names: i64 = db.query_row(
+                "SELECT count(*) FROM pragma_table_xinfo('private_sheets') WHERE name='list_name'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(names, 1);
+            for (index, leading) in [
+                ("private_sheets_personal", &["custodian_id", "id"][..]),
+                (
+                    "private_sheets_custody",
+                    &["campaign_id", "custodian_id", "id"][..],
+                ),
+                (
+                    "private_sheets_classes",
+                    &["campaign_id", "is_npc", "id"][..],
+                ),
+            ] {
+                let mut expected: Vec<&str> = leading.to_vec();
+                expected.extend(["list_name", "state", "revision"]);
+                if index == "private_sheets_classes" {
+                    expected.push("custodian_id");
+                }
+                assert_eq!(index_columns(db, index), expected, "{index}");
+            }
+            assert_eq!(
+                index_columns(db, "private_sheets_names"),
+                ["id", "list_name"]
+            );
+            Ok(())
+        })
+        .unwrap();
+}

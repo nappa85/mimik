@@ -440,9 +440,9 @@ async fn a_tie_inside_one_campaign_keeps_the_three_highest_ids() {
     );
 }
 
-/// A player's home never reads a snapshot; a Master's reads it for the names shown only.
+/// No home reads a snapshot (RR-L3): a Master's reads the names shown from `list_name`.
 #[tokio::test]
-async fn only_a_masters_home_reads_the_snapshot() {
+async fn no_home_reads_a_snapshot() {
     let _locks = lock().await;
     let setup = world().await;
     two_revisions(&setup).await;
@@ -460,12 +460,9 @@ async fn only_a_masters_home_reads_the_snapshot() {
         home(&setup.app, &setup.auth[1], false).await;
     })
     .await;
+    assert!(!snapshot(&master), "{master:?}");
     assert!(
-        master.contains(&("private_sheets".into(), "snapshot".into())),
-        "{master:?}"
-    );
-    assert!(
-        !master.contains(&("private_sheet_history".into(), "snapshot".into())),
+        master.contains(&("private_sheets".into(), "list_name".into())),
         "{master:?}"
     );
 }
@@ -779,6 +776,69 @@ async fn the_request_listings_read_through_an_index() {
 /// RR-L2 step 2: each sheet-list variant reads one index range from the cursor; the former
 /// single query (`(?2 IS NULL OR campaign_id=?2) AND (custodian_id=?3 OR ?4)`) walked
 /// `private_sheets` by primary key from the cursor and filtered every row afterwards.
+/// RR-L3: no sheet list, workspace section or name lookup reads a column of the table itself (the planner may still name a deferred
+/// table seek, which is only resolved by such a read), so no snapshot is ever loaded: every
+/// listed value comes from the list's index.
+#[tokio::test]
+async fn the_sheet_lists_never_read_the_sheet_rows() {
+    use super::super::sheets::{SheetList, sheet_list_sql};
+    let _locks = lock().await;
+    let setup = world().await;
+    let reads = setup
+        .store
+        .run(|db| {
+            let root: i64 = db.query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE type='table' AND name='private_sheets'",
+                [],
+                |row| row.get(0),
+            )?;
+            let mut reads = Vec::new();
+            for (list, params, sql) in [
+                ("Mine", 2, sheet_list_sql(SheetList::Mine)),
+                (
+                    "MineInCampaign",
+                    3,
+                    sheet_list_sql(SheetList::MineInCampaign),
+                ),
+                ("Campaign", 2, sheet_list_sql(SheetList::Campaign)),
+                (
+                    "workspace section",
+                    4,
+                    crate::campaigns::WORKSPACE_SECTION.into(),
+                ),
+                ("sheet names", 1, crate::campaigns::SHEET_NAMES.into()),
+            ] {
+                let mut query = db.prepare(&format!("EXPLAIN {sql}"))?;
+                let bound = rusqlite::params_from_iter(std::iter::repeat_n(1_i64, params));
+                let ops = query
+                    .query_map(bound, |row| {
+                        Ok((
+                            row.get::<_, String>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, i64>(3)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                let tables: Vec<i64> = ops
+                    .iter()
+                    .filter(|(op, _, p2)| op == "OpenRead" && *p2 == root)
+                    .map(|(_, cursor, _)| *cursor)
+                    .collect();
+                let columns = ops
+                    .iter()
+                    .filter(|(op, cursor, _)| op == "Column" && tables.contains(cursor))
+                    .count();
+                reads.push((list, columns));
+            }
+            Ok(reads)
+        })
+        .await
+        .unwrap();
+    for (list, columns) in reads {
+        assert_eq!(columns, 0, "{list} reads {columns} columns of the table");
+    }
+}
+
 #[tokio::test]
 async fn the_sheet_lists_read_through_an_index() {
     use super::super::sheets::{SheetList, sheet_list_sql};

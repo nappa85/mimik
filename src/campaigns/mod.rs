@@ -26,6 +26,8 @@ use crate::{AppError, auth::RequestAuth};
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub(crate) use crate::pagination::Listing;
+#[cfg(test)]
+pub(crate) use master::{SHEET_NAMES, WORKSPACE_SECTION};
 /// The typed note value, which a bound proposal's changes carry (assistant step 3b).
 pub(crate) use master::{badge_of, sheet_names};
 pub(crate) use notes::NoteValue;

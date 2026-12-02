@@ -185,15 +185,34 @@ pub(crate) enum SheetList {
     Campaign,
 }
 
-/// The sheet-list query of a variant; `?1` is the cursor (ids above it), 51 rows at most.
+/// The sheet-list query of a variant; `?1` is the cursor (ids above it), 51 rows at most. Every
+/// value comes from the variant's index (`list_name` is the snapshot's name, computed when the
+/// index entry is written), so no sheet row and no snapshot is read (RR-L3).
 pub(crate) fn sheet_list_sql(list: SheetList) -> String {
-    const COLUMNS: &str = "id,CASE WHEN length(CAST(snapshot AS BLOB))<=1048576 THEN CASE WHEN length(json_extract(snapshot,'$.name'))<=100 THEN json_extract(snapshot,'$.name') END END,CASE WHEN length(state)<=6 THEN state END,revision";
-    let filter = match list {
-        SheetList::Mine => "custodian_id=?2 AND id>?1".to_owned(),
-        SheetList::MineInCampaign => "campaign_id=?2 AND custodian_id=?3 AND id>?1".to_owned(),
-        SheetList::Campaign => "id IN (SELECT id FROM (SELECT id FROM private_sheets WHERE campaign_id=?2 AND is_npc=0 AND id>?1 ORDER BY id LIMIT 51) UNION ALL SELECT id FROM (SELECT id FROM private_sheets WHERE campaign_id=?2 AND is_npc=1 AND id>?1 ORDER BY id LIMIT 51))".to_owned(),
+    const COLUMNS: &str = "id,list_name,CASE WHEN length(state)<=6 THEN state END,revision";
+    let arm = |index: &str, filter: &str| {
+        format!(
+            "SELECT {COLUMNS} FROM private_sheets INDEXED BY {index} WHERE {filter} ORDER BY id LIMIT 51"
+        )
     };
-    format!("SELECT {COLUMNS} FROM private_sheets WHERE {filter} ORDER BY id LIMIT 51")
+    match list {
+        SheetList::Mine => arm("private_sheets_personal", "custodian_id=?2 AND id>?1"),
+        SheetList::MineInCampaign => arm(
+            "private_sheets_custody",
+            "campaign_id=?2 AND custodian_id=?3 AND id>?1",
+        ),
+        SheetList::Campaign => format!(
+            "SELECT * FROM (SELECT * FROM ({}) UNION ALL SELECT * FROM ({})) ORDER BY 1 LIMIT 51",
+            arm(
+                "private_sheets_classes",
+                "campaign_id=?2 AND is_npc=0 AND id>?1"
+            ),
+            arm(
+                "private_sheets_classes",
+                "campaign_id=?2 AND is_npc=1 AND id>?1"
+            ),
+        ),
+    }
 }
 
 impl Store {

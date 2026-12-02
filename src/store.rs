@@ -7,10 +7,10 @@ use std::{
 };
 
 /// Current database schema version; migration `N` sets `PRAGMA user_version=N`.
-pub const SCHEMA_VERSION: i64 = 43;
+pub const SCHEMA_VERSION: i64 = 44;
 
 /// Contiguous migrations in application order: index `N-1` holds migration `N`.
-const MIGRATIONS: [&str; 43] = [
+const MIGRATIONS: [&str; 44] = [
     include_str!("../migrations/001_characters.sql"),
     include_str!("../migrations/002_mork_borg.sql"),
     include_str!("../migrations/003_sources.sql"),
@@ -54,6 +54,7 @@ const MIGRATIONS: [&str; 43] = [
     include_str!("../migrations/041_reviewer_settings.sql"),
     include_str!("../migrations/042_source_review_jobs.sql"),
     include_str!("../migrations/043_safety_limits.sql"),
+    include_str!("../migrations/044_sheet_list_names.sql"),
 ];
 
 #[derive(Clone)]
@@ -186,23 +187,29 @@ impl Store {
                     }
                     refuse_native_data(&tx)?;
                 }
-                // 039 adds `private_sheets.is_npc` first, then only idempotent statements. A
-                // database whose version was set back below 039 after that (a restore, or a test
-                // fixture rewinding the schema) already has the column: only that first
-                // statement (the file's first line) is skipped.
-                if number == 39
-                    && !tx.query_row(
-                        "SELECT count(*)=0 FROM pragma_table_info('private_sheets') WHERE name='is_npc'",
-                        [],
-                        |r| r.get::<_, bool>(0),
-                    )?
-                {
+                // 039 and 044 add a `private_sheets` column first, then only idempotent
+                // statements. A database whose version was set back below them after that (a
+                // restore, or a test fixture rewinding the schema) already has the column: only
+                // that first statement (the file's first line) is skipped.
+                if let Some(column) = match number {
+                    39 => Some("is_npc"),
+                    44 => Some("list_name"),
+                    _ => None,
+                } && tx.query_row(
+                    "SELECT count(*)>0 FROM pragma_table_xinfo('private_sheets') WHERE name=?1",
+                    [column],
+                    |r| r.get::<_, bool>(0),
+                )? {
                     let (_, rest) = migration
                         .split_once('\n')
                         .filter(|(first, _)| {
-                            first.starts_with("ALTER TABLE private_sheets ADD COLUMN is_npc")
+                            first.starts_with(&format!(
+                                "ALTER TABLE private_sheets ADD COLUMN {column} "
+                            ))
                         })
-                        .ok_or(AppError::Invalid("Migration 039 must start with its ALTER."))?;
+                        .ok_or(AppError::Invalid(
+                            "A column migration must start with its ALTER.",
+                        ))?;
                     tx.execute_batch(rest)?;
                     continue;
                 }

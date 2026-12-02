@@ -158,7 +158,7 @@ Decision IDs refer to `docs/decisions.md`. Entries marked "(later)" are accepted
 - **ASSIST-L9** [history] Undo and history show enum option IDs ("was guard"), not labels.
 - **ASSIST-L10** [entry] The switch offer lasts until the cell changes (no dismissal records); step 2c must not rely on its lifetime or treat a shown offer as confirmation.
 - **RR-L1** [history] The history list does not show each revision's validity flag (ASSIST-19): open a revision to see it. A per-row flag would decode and evaluate every listed revision (up to 50 per page, each up to the 500 ms deadline) or needs a bounded cached result.
-- **RR-L3** [limits] Campaign page costs without count caps (RR-8) are measured warm only (`results.md`, 2026-12-01): the cold-cache cost of a sheet list that reads names out of 32 near-1 MiB snapshots on disk, and the Master's "Join requests to answer" with pending requests spread across many campaigns (its plan sorts them before the limit), are unmeasured.
+- **RR-L3** [limits] With every one of 1,024 campaigns active, the Master's home takes about 175 ms with a cold cache (about 5 MiB of index pages read from NVMe; 80 ms warm), over the 100 ms page budget; the other campaign pages stay under 5 ms cold (`results.md`, "Campaign pages without count caps"). Not measured on a magnetic disk, where the scattered reads cost more. Each snapshot write now also updates four index entries and computes the name from the old and new snapshot (not measured in the project; a reviewer's SQLite prototype put it at about 0.75 ms per near-1 MiB row, against the 2.1 s departure freeze of 32 such sheets).
 
 ## Formulas and sheet values
 
