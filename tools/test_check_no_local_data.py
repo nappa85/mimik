@@ -64,6 +64,8 @@ class Beyond(unittest.TestCase):
             self.assertIn("SQL", check.finding("dump.txt", sql), sql)
         self.assertIsNone(check.finding("migrations/050.sql", dump))
         self.assertIsNone(check.finding("src/tests.rs", dump))
+        # The release executable holds its own SQL: binaries get the database magics only.
+        self.assertIsNone(check.finding("mimik", b"\x7fELF\x02\x01\x00" + dump))
 
     def test_nested_archives_are_opened_and_unreadable_ones_refused(self):
         inner = io.BytesIO()

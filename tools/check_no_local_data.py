@@ -11,6 +11,9 @@ any archive nested in them (gzip, bzip2, xz, tar, zip; other compressed formats 
   schema example, which must stay on the synthetic game;
 - any SQL that inserts into a local-data table (a dump) outside `migrations/` and code.
 
+Binary files (a NUL byte in the first 8 KiB, such as the release executable, which holds its
+own SQL) are checked for the SQLite magics only.
+
 A nested member decompressing past 256 MiB, or unreadable (corrupt, encrypted), is refused too.
 Pre-POSIX (v7) tar members nested in an archive are read as one file, not member by member.
 Fixtures written inline in Rust or Python code are out of its reach: they are synthetic by
@@ -91,6 +94,9 @@ def finding(name: str, data: bytes) -> str | None:
     the file itself (nested archives are opened by `findings`)."""
     if data.startswith(SQLITE_MAGICS):
         return f"{name}: an SQLite database, log or journal"
+    if b"\x00" in data[:8192]:
+        # A binary (the release executable holds its own SQL); databases are caught above.
+        return None
     exempt = name.startswith("migrations/") or name.endswith(SQL_EXEMPT_SUFFIXES)
     if not exempt and LOCAL_INSERT.search(data):
         return f"{name}: SQL inserting into a local-data table"
