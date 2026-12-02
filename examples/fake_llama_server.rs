@@ -6,8 +6,8 @@
 //! `--alias forge-sandbox` prints the sandbox's error lines and exits, as a compromised server
 //! trying to be restarted unconfined would; `--alias forge-exit-<n>` does so with exit code n. `--list-devices` prints the pinned build's
 //! listing of one RX 6650 XT when a render node is bound under `/dev/dri` and `(none)`
-//! otherwise; with `--n-gpu-layers 99` it prints the offload line (`--alias partial-offload`:
-//! 30 of 41 layers).
+//! otherwise; with a non-zero `--n-gpu-layers` it prints the offload line, as llama.cpp does
+//! (`--alias partial-offload`: 30 of 41 layers).
 //!
 //! Plain blocking `std` (one thread per connection, HTTP/1.1, `Connection: close`): it runs
 //! under the model server's seccomp program, which refuses the socket pair an async
@@ -202,7 +202,10 @@ fn main() {
         println!("mimik sandbox: setup failed");
         std::process::exit(code);
     }
-    if value_of(&args, "--n-gpu-layers").as_deref() == Some("99") {
+    if value_of(&args, "--n-gpu-layers")
+        .and_then(|layers| layers.parse::<u32>().ok())
+        .is_some_and(|layers| layers > 0)
+    {
         let layers = if value_of(&args, "--alias").as_deref() == Some("partial-offload") {
             30
         } else {
