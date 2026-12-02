@@ -169,7 +169,14 @@ done. Decisions in force: `docs/decisions.md`. Known limits and follow-ups:
   correct_ref reaches 24-25 but false_confident is 4-8 (cap 3); the errors are misreadings
   (a factor added or dropped, the wrong sign, replace instead of add). Owner 2026-11-05: more
   prompt work (examples of "per each" and of buying versus spending), then re-screen (GPU).
-  - Qwen4 (announced, not released on 2026-10-27): screen it when it is out.
+  - D53x confirmation candidates (2026-12-02, `docs/results.md`): Ornith 1.5 9B thinking on
+    (28/2/0 on the fresh cases, 14 s p50) and Ministral 3 8B thinking off (27/2/1, 3.3 s p50,
+    and the best 2b screen, 46/2/2); confirming needs a new case set and a rule written first
+    (owner).
+  - Qwen4 small models (announced; only Qwen4-Max, API only, on 2026-12-02): screen them when
+    they are out. Recent releases checked 2026-12-02: Aion 1.0 2.3B, Olala 7A1B and
+    SenseNova-Loop-9B are not supported by llama.cpp (b12110 or master); Inkling 2 Mini
+    (16 GiB+) and Amazon Ergo (about 1.1T parameters) are far beyond this host.
   - Engines (ASSIST-54): re-screen when mistral.rs gains Vulkan or vllm.cpp has stable releases.
 
 - macOS and Windows model runtime (ASSIST-34): not verifiable from this host.

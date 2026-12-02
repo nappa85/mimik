@@ -1566,6 +1566,36 @@ decides.**
   `xFilter` call is interrupted only at its next opcode). No vector search, fusion or
   recall@k measurement.
 
+## Unscreened models with prompt D53 (2026-12-02 night)
+
+Prototype tier, exploratory, one run per arm. Same image (b12110 Vulkan), prompt (`v2-ids-53`),
+cases and settings as the 2026-11-06 b12110 table above, GPU (RX 6650 XT, manual fan, 85 °C
+junction stop); question: is there a better CPU default than Granite 4.2 3B among the downloaded
+models never screened with D53. Runs: `…/assist-2c1/runs/*-off-gpu-v090-20261202`,
+`…/fieldref/runs/ministral3-8b-*-20261202`.
+
+| Model | 2b screen correct / false-confident / silent (of 50) | Schema-valid | p50 |
+|---|---|---|---|
+| **Ministral 3 8B Instruct 2512** | **46/2/2** | 100/100 | 2.2 s |
+| Granite 4.2 3B (2026-11-06, the CPU default) | 39/7/4 | 100/100 | 0.8 s |
+| Llama 3.1 8B Instruct | 31/14/5 | 100/100 | 1.2 s |
+| Gemma 4 E4B | 30/18/2 | 100/100 | 1.8 s |
+| MiniCPM5 2B | 20/26/4 | 100/100 | 0.4 s |
+| LFM2.5 2.6B | 16/0/34 | 12/100 | runs to the 384-token cap |
+| LFM2.5 8B-A1B | 11/0/39 | 2/100 | runs to the 384-token cap |
+
+- No small model beats Granite 4.2 3B for the CPU path: the 2B to 4B ones are more often
+  confidently wrong, and both LFM2.5 models do not end their replies (almost none
+  schema-valid).
+- Ministral 3 8B has the best 2b screen of any model (Ornith and TwIL 45/3/2, Qwen3.5-9B
+  42/4/4). On the field references, thinking off (p50 about 3.3 s, max 5.1 s, 30/30 valid):
+  D53 dev 22/4/4, D53 fresh 21/6/3, D53x fresh **27/2/1**: the best thinking-off result on the
+  fresh cases (Ornith 19/7/4, Qwen3.5-9B 22/8/0), close to Ornith with thinking on (28/2/0 at
+  14 s p50, 134 s max).
+- Not a confirmation, as for every D53x result: its examples were written after reading the
+  fresh cases' failures. Ministral 3 8B thinking off is the third candidate for the D53x
+  confirmation run (new case set, rule written first), and the fastest.
+
 ## Second model through the owner page, GPU (2026-12-02)
 
 - **Question:** does a second model go through `/admin/assistant`'s Try, Switch and Switch back
